@@ -4,7 +4,7 @@
   whatsapp: digits only with country code, e.g. "2348012345678" (no + or spaces)
 */
 window.SITE_CONFIG = {
-  supportEmail: "",
+  supportEmail: "naijaremotehub@gmail.com",
   whatsapp: "",
   businessName: "NaijaRemoteHub",
   lastUpdated: "2 December 2026"
