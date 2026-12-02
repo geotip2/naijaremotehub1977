@@ -8,14 +8,18 @@
   ],
   "hosting": {
     "public": ".",
+    "cleanUrls": true,
+    "trailingSlash": false,
     "ignore": [
       "firebase.json",
       "**/.*",
       "**/node_modules/**",
       "functions/**",
+      "backups/**",
       "README.md",
       "set-admin.js",
-      "firestore.rules"
+      "firestore.rules",
+      "firestore.indexes.json"
     ],
     "rewrites": [
       {
@@ -31,6 +35,28 @@
           "functionId": "paystackWebhook",
           "region": "us-central1"
         }
+      },
+      { "source": "/blog", "destination": "/index.html" },
+      { "source": "/blog/**", "destination": "/index.html" },
+      { "source": "/pages", "destination": "/index.html" },
+      { "source": "/page/**", "destination": "/index.html" }
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(html|js|css|webmanifest)",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/icons/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      },
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+        ]
       }
     ]
   },
