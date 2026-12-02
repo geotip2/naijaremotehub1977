@@ -17,6 +17,8 @@ js/wallet.js            Wallet funding, points and naira transfers, withdrawals,
 js/tasks.js             Live listeners, notifications, points-to-task centre
 js/admin.js             Admin panel: users, stats, points supply, mass transfers, content
 js/content.js           Blog and site-page editors and public routes
+js/receipts.js          Transaction history and printable receipts (Print / Save PDF, Share)
+js/withdrawals.js       Withdrawal status tracker for members; admin approve / reject with reference or reason
 js/referrals.js         Referral dashboard: share buttons, Level 1 / Level 2 network, earnings per person and month
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
@@ -43,6 +45,8 @@ The site's main address is `https://naijaremotehub.com.ng`. It is used in `robot
 - Membership plans, prices and level 1 / level 2 commissions are set by the admin in the Admin panel (Plans).
 - Points exchange rate (naira per point) is set by the admin.
 - Minimum withdrawal: ₦5,000. The amount leaves the wallet when requested and is returned if the request is rejected.
+- Admin reviews withdrawals in Admin → Withdrawals. **Approve** asks the admin to confirm payment and can store a payment reference; **Reject** requires a reason and refunds the member once. The reference or reason is shown to the member. These are saved as `payoutReference` and `rejectionReason` on the withdrawal; if your Firestore rules only allow a fixed list of fields on `withdrawals`, add those two fields (the review still works without them, but the note is not saved).
+- Receipts are built from the `transactions` and `payment_requests` records. New transfers and swaps save a record after they succeed, so they get receipts from now on; older transfers and swaps have none.
 - Only one admin-controlled flag (`is_admin` on the user document) opens the admin panel in the browser, so your **Firestore security rules** must stop members from changing `is_admin`, `is_paid`, `balance` and `points_balance` on their own documents. Review them whenever you change features.
 
 ## Deploy
