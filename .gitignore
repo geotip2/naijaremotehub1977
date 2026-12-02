@@ -1,0 +1,24 @@
+# Secrets - never commit these
+.env
+.env.*
+*.pem
+*service-account*.json
+serviceAccount*.json
+secret*.json
+
+# Dependencies and build output
+node_modules/
+functions/node_modules/
+
+# Firebase local files
+.firebase/
+firebase-debug.log*
+firebase-debug.*.log*
+.firebaserc.local
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

@@ -1,110 +1,57 @@
-# NaijaRemoteHub — standalone website + Firebase backend
+# NaijaRemoteHub
 
-This project keeps the public/member website in **one `index.html` file** and adds a Firebase Cloud Functions API for all privileged operations. It uses the supplied Firebase project and Paystack **public** key. The Paystack secret key is never stored in the HTML or GitHub.
+Learn. Earn. Grow. A Nigerian remote-skills and referral platform: member dashboard, wallet, points, tasks, shop, blog and admin panel. Hosted on Firebase Hosting, using Firebase Authentication, Cloud Firestore and Paystack Inline.
 
-## Business rules implemented
+## Project structure
 
-- One-time membership: **₦30,000** (NGN 3,000,000 kobo).
-- Level 1 referral commission: **30% = ₦9,000**.
-- Level 2 referral commission: **15% = ₦4,500**.
-- Company retention: **55% = ₦16,500**.
-- Commission is credited only after Paystack server verification. Payment processing is idempotent; webhook and browser return cannot credit the same reference twice.
-- Points conversion price is controlled by an admin as **naira per point**.
-- Members can buy points from the company pool using their naira wallet. Admin must mint points into the pool before members can buy them.
-- Members can transfer points and naira wallet balances to another member.
-- Materials marked free are visible to signed-in members; paid materials are returned only to paid members.
-- Admin can mint/burn points, distribute points to all or selected members, publish tasks, approve/reject task submissions, post announcements and publish learning materials.
+```
+index.html              Page markup (home, member area, admin, blog, pages)
+css/styles.css          Styles for the main app
+css/pages.css           Styles for the legal / contact pages
+js/core.js              Firebase + Paystack config, shared state, helpers, navigation
+js/auth.js              Signup, login, password reset, home stats, leaderboard
+js/dashboard.js         Member dashboard, daily bonus, certificate, unlocking materials
+js/shop.js              Points shop (member and admin)
+js/membership.js        Plans, membership payment, referral commissions
+js/wallet.js            Wallet funding, points and naira transfers, withdrawals, payment review
+js/tasks.js             Live listeners, notifications, points-to-task centre
+js/admin.js             Admin panel: users, stats, points supply, mass transfers, content
+js/content.js           Blog and site-page editors and public routes
+js/boot.js              Start-up code. Must load last
+js/site-config.js       Public contact details (edit this)
+js/pages.js             Small script used by the legal / contact pages
+terms.html, privacy.html, refund-policy.html, earnings-disclaimer.html, contact.html, 404.html
+manifest.webmanifest, icons/    Installable web app and favicon
+robots.txt, sitemap.xml         Search engine files
+indexbackup             Old single-file copy of the site (kept for reference, not published)
+firebase.json           Hosting, rewrites, cache and security headers
+```
 
-## Important: existing Firebase database
+The scripts in `index.html` are plain (non-module) scripts and **must stay in the order listed above**; `boot.js` has to be last because it starts the app once every other file has loaded.
 
-The original HTML you supplied used **Cloud Firestore**. This project therefore stores member profiles and ledgers in Firestore. Your supplied Realtime Database URL is retained in the Firebase client config, but this implementation does not use Realtime Database.
+## Edit your contact details
 
-Existing legacy `users` documents are migrated lazily when a member dashboard is loaded. Old `balance` values are converted to kobo and old `ref_code`, `referred_by`, `is_paid` and `full_name` fields are mapped. Existing users should sign in and load their dashboard once before using the new wallet features.
+Open `js/site-config.js` and fill in `supportEmail` and/or `whatsapp` (digits only with country code, for example `2348012345678`). Whatever you fill in appears on the Contact page. Leave a value empty to hide it.
 
-## Deploy from your computer
+## Domain
 
-1. Install Node.js 20 or later and Firebase CLI:
+`robots.txt`, `sitemap.xml` and the share image in `index.html` use `https://naijaremotehub-6f584.web.app`. If you connect a custom domain, replace that address in those three places.
 
-   ```bash
-   npm install -g firebase-tools
-   firebase login
-   ```
+## Business rules in the app
 
-2. Open this project folder in a terminal and select the supplied Firebase project:
+- Membership plans, prices and level 1 / level 2 commissions are set by the admin in the Admin panel (Plans).
+- Points exchange rate (naira per point) is set by the admin.
+- Minimum withdrawal: ₦5,000. The amount leaves the wallet when requested and is returned if the request is rejected.
+- Only one admin-controlled flag (`is_admin` on the user document) opens the admin panel in the browser, so your **Firestore security rules** must stop members from changing `is_admin`, `is_paid`, `balance` and `points_balance` on their own documents. Review them whenever you change features.
 
-   ```bash
-   firebase use --add
-   ```
+## Deploy
 
-   Select `naijaremotehub-6f584`.
+1. Install Node.js 20+ and the Firebase CLI: `npm install -g firebase-tools`, then `firebase login`.
+2. In the project folder run `firebase use naijaremotehub-6f584`.
+3. Publish the website: `firebase deploy --only hosting`.
 
-3. Install the Cloud Functions dependencies:
+The `functions` block and `/api/*` rewrites in `firebase.json` are left over from an earlier server-side design. This repository does not contain a `functions/` folder, so deploy with `--only hosting` (and `--only firestore` for rules, which live in your Firebase project).
 
-   ```bash
-   cd functions
-   npm install
-   cd ..
-   ```
+## Never commit secrets
 
-4. Add your Paystack **secret key** to Firebase Secret Manager. Run this command and paste the secret key only into the secure prompt:
-
-   ```bash
-   firebase functions:secrets:set PAYSTACK_SECRET_KEY
-   ```
-
-   Do not put the secret key in `index.html`, GitHub, `firebase.json`, or this README.
-
-5. Deploy the database rules, indexes, backend functions and website:
-
-   ```bash
-   firebase deploy --only firestore,functions,hosting
-   ```
-
-6. In Paystack Dashboard, set the webhook URL to:
-
-   ```text
-   https://naijaremotehub-6f584.web.app/api/paystack-webhook
-   ```
-
-   If you use a different Firebase Hosting domain, replace the domain accordingly. The webhook is verified with Paystack's HMAC-SHA512 signature and then the transaction is independently verified against Paystack's API.
-
-7. Open the deployed website, create your own account, then make that account an administrator using the steps below.
-
-## Create the first administrator
-
-Admin access uses a Firebase Authentication **custom claim** (`admin: true`). A normal user cannot make themselves an administrator by editing Firestore.
-
-- Find your account UID in Firebase Console → Authentication → Users.
-- Create/download a Firebase service-account JSON from Project settings → Service accounts. Keep it outside this project folder and never upload it to GitHub.
-- Set the environment variable to that file and run the script from the project root:
-
-  macOS/Linux:
-
-  ```bash
-  export GOOGLE_APPLICATION_CREDENTIALS="/secure/path/service-account.json"
-  node set-admin.js YOUR_FIREBASE_AUTH_UID
-  ```
-
-  Windows PowerShell:
-
-  ```powershell
-  $env:GOOGLE_APPLICATION_CREDENTIALS="C:\secure\service-account.json"
-  node set-admin.js YOUR_FIREBASE_AUTH_UID
-  ```
-
-- Sign out of NaijaRemoteHub and sign in again so Firebase refreshes your ID token. The Admin button should appear.
-
-## GitHub
-
-Commit `index.html`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `functions/`, `set-admin.js`, `.gitignore` and this README. Do **not** commit service-account JSON files, `.env` files, or secret keys.
-
-## Notes and operational safeguards
-
-- Firebase Authentication Email/Password sign-in must be enabled in Firebase Console.
-- Firestore must be created in the Firebase project before first use.
-- Cloud Functions deployment and Secret Manager require the Firebase project to use the Blaze billing plan. Pay-as-you-go billing may apply.
-- Firestore client writes are denied by `firestore.rules`. The website calls the authenticated API; the Admin SDK performs wallet changes on the server.
-- All wallet amounts are stored as integer kobo. Points are stored as integer quantities.
-- The API limits a single mass distribution to 10,000 members and selected distribution to 300 email addresses per request. For a larger community, use smaller selected batches or a queued job system.
-- This starter does not include bank withdrawals, KYC, dispute handling, tax reporting, or regulatory compliance workflows. Add and review those before offering cash-out services.
-- The Firebase web API key and Paystack public key are public client identifiers, not secret credentials. Restrict the Firebase API key by allowed website domains in Google Cloud when appropriate.
+Do not commit service-account JSON files, `.env` files or the Paystack **secret** key. The Firebase web API key and the Paystack **public** key in `js/core.js` are public identifiers by design. Restrict the Firebase API key to your website domains in Google Cloud Console.
