@@ -20,6 +20,9 @@ js/content.js           Blog and site-page editors and public routes
 js/receipts.js          Transaction history and printable receipts (Print / Save PDF, Share)
 js/withdrawals.js       Withdrawal status tracker for members; admin approve / reject with reference or reason
 js/referrals.js         Referral dashboard: share buttons, Level 1 / Level 2 network, earnings per person and month
+js/progress.js          Course progress, completion rewards and certificates
+js/audit.js             Admin audit log (who did what, with search and CSV export)
+js/support.js           Support tickets: member form and replies, admin inbox
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
 js/pages.js             Small script used by the legal / contact pages
@@ -48,6 +51,27 @@ The site's main address is `https://naijaremotehub.com.ng`. It is used in `robot
 - Admin reviews withdrawals in Admin → Withdrawals. **Approve** asks the admin to confirm payment and can store a payment reference; **Reject** requires a reason and refunds the member once. The reference or reason is shown to the member. These are saved as `payoutReference` and `rejectionReason` on the withdrawal; if your Firestore rules only allow a fixed list of fields on `withdrawals`, add those two fields (the review still works without them, but the note is not saved).
 - Receipts are built from the `transactions` and `payment_requests` records. New transfers and swaps save a record after they succeed, so they get receipts from now on; older transfers and swaps have none.
 - Only one admin-controlled flag (`is_admin` on the user document) opens the admin panel in the browser, so your **Firestore security rules** must stop members from changing `is_admin`, `is_paid`, `balance` and `points_balance` on their own documents. Review them whenever you change features.
+
+## New data and Firestore rules
+
+These features add fields and collections. If your rules are strict, allow them:
+
+- `audit_logs`: admins may read and create; nobody may update or delete.
+- `support_tickets`: a member may create a ticket with their own `uid` and read, update their own tickets; admins may read and update all.
+- `users`: members must be able to update their own `courseProgress` and `courseRewarded` maps and `points_balance` (course rewards are paid by the browser, like the other points features, so they are not tamper-proof; move them to a Cloud Function if abuse becomes a concern).
+- `materials`: new optional field `completion_points`.
+- `withdrawals`: optional `payoutReference` and `rejectionReason`.
+
+Example for the two new collections (adjust the admin check if you use a custom claim):
+
+```
+function isAdmin() { return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_admin == true; }
+match /audit_logs/{id} { allow read, create: if isAdmin(); allow update, delete: if false; }
+match /support_tickets/{id} {
+  allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+  allow read, update: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
+}
+```
 
 ## Deploy
 

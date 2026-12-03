@@ -265,6 +265,7 @@ async function submitWdAction() {
     } else {
       await sendNotification(out.uid, "❌ Withdrawal Rejected", "Your withdrawal of " + money(out.amount) + " was rejected." + (extra.rejectionReason ? " Reason: " + extra.rejectionReason + "." : "") + (out.refunded ? " The amount has been refunded to your wallet." : ""));
     }
+    logAudit(mode === "approve" ? "withdrawal_approved" : "withdrawal_rejected", (mode === "approve" ? "Approved " : "Rejected ") + money(out.amount) + " withdrawal", { withdrawal: id, amountNaira: out.amount, reference: extra.payoutReference, reason: extra.rejectionReason });
     showNotice("withdrawExportMsg", (mode === "approve" ? "Approved." : out.refunded ? "Rejected and refunded to the member's wallet." : "Rejected.") + (out.noteSaved === false && Object.keys(extra).length ? " The note could not be saved (check your Firestore rules for the withdrawals collection), but the member was told." : ""), "success");
     loadAdminWithdrawals();
   } catch (e) {

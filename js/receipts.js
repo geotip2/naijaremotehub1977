@@ -14,6 +14,7 @@ const TX_TYPES = {
   buy_points: { label: "Points purchase", dir: "out", icon: "🪙" },
   points_shop_purchase: { label: "Points Shop purchase", dir: "out", icon: "🛍️" },
   points_unlock_course: { label: "Course unlocked with points", dir: "out", icon: "🔓" },
+  course_completion: { label: "Course completion bonus", dir: "in", icon: "🏆" },
   withdrawal_request: { label: "Withdrawal request", dir: "out", icon: "🏦" },
   withdrawal_refund: { label: "Withdrawal refund", dir: "in", icon: "↩️" },
   referral_level1: { label: "Referral commission (Level 1)", dir: "in", icon: "🤝" },
@@ -172,6 +173,7 @@ function receiptFromItem(it) {
       case "buy_points": add("Points received", rcNum(it.points) + " pts"); add("Paid from wallet", money(it.amountNaira)); break;
       case "points_shop_purchase": add("Item", it.title); break;
       case "points_unlock_course": add("Course", it.material_title); break;
+      case "course_completion": add("Course", it.material_title); break;
       default: break;
     }
   }
