@@ -32,5 +32,9 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
+      - name: Show which service account is used (email and project only, no secrets)
+        run: |
+          jq -r '"service account: " + .client_email, "key project: " + .project_id' "$GOOGLE_APPLICATION_CREDENTIALS"
+
       - name: Deploy Firestore rules and indexes
         run: npx --yes firebase-tools@13 deploy --only firestore --project naijaremotehub-6f584 --non-interactive
