@@ -120,6 +120,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- job board ----------
+    match /jobs/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     // ---------- support tickets ----------
     match /support_tickets/{id} {
       allow read: if isAdmin() || isOwner(resource.data.uid);

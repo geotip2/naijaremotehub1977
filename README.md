@@ -24,6 +24,7 @@ js/referrals.js         Referral dashboard: share buttons, Level 1 / Level 2 net
 js/progress.js          Course progress, completion rewards and certificates
 js/audit.js             Admin audit log (who did what, with search and CSV export)
 js/support.js           Support tickets: member form and replies, admin inbox
+js/jobs.js              Job board: admin posts jobs, members search, save and apply
 js/profile.js           Member profile, streaks, badges, membership benefits, member stories (testimonials)
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
@@ -66,7 +67,7 @@ One-time setup:
 Notes about the rules:
 - The app moves balances and points between members from the browser (transfers, referral commissions, points rewards), so any signed-in member can update user documents. The rules do stop anyone except an admin from changing `is_admin` / `isAdmin` / `admin` / `role`. To make money fields tamper-proof, move those operations into Cloud Functions and then tighten `users` update.
 - Any signed-in member can read the `users` and `transactions` collections (needed by the leaderboard, referral network and commission checks). Move these to a function if you want them private.
-- Collections covered: users, membership_plans, announcements, site_pages, blog_posts, settings, materials, tasks, shop_items, pointSupply, task_submissions, notifications, withdrawals, payment_requests, transactions, shop_purchases, material_unlocks, testimonials, support_tickets, audit_logs. Everything else is denied. If you add a feature that uses a new collection, add it here.
+- Collections covered: users, membership_plans, announcements, site_pages, blog_posts, settings, materials, tasks, shop_items, pointSupply, task_submissions, notifications, withdrawals, payment_requests, transactions, shop_purchases, material_unlocks, testimonials, jobs, support_tickets, audit_logs. Everything else is denied. If you add a feature that uses a new collection, add it here.
 
 ## Deploy
 

@@ -23,6 +23,8 @@ const AUDIT_ACTIONS = {
   exchange_rate: { label: "Exchange rate changed", group: "settings", icon: "⚙️" },
   plan_saved: { label: "Membership plan added", group: "settings", icon: "👑" },
   plan_deleted: { label: "Membership plan deleted", group: "settings", icon: "🗑️" },
+  job_posted: { label: "Job posted", group: "settings", icon: "💼" },
+  job_deleted: { label: "Job deleted", group: "settings", icon: "🗑️" },
   testimonial_review: { label: "Member story reviewed", group: "tasks", icon: "⭐" },
   support_reply: { label: "Support ticket answered", group: "tasks", icon: "💬" },
   daily_rewards: { label: "Daily rewards changed", group: "settings", icon: "🎁" }
