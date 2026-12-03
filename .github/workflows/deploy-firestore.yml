@@ -13,7 +13,10 @@ jobs:
         with:
           node-version: 20
       - run: npm install -g firebase-tools
-      - run: printf '%s' '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > $GITHUB_WORKSPACE/firebase-key.json
+      - name: Write service account key
+        env:
+          FIREBASE_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$FIREBASE_KEY" > $GITHUB_WORKSPACE/firebase-key.json
       - run: firebase deploy --only firestore:rules --project geotick-76b5c
         env:
           GOOGLE_APPLICATION_CREDENTIALS: $GITHUB_WORKSPACE/firebase-key.json
