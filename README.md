@@ -18,6 +18,7 @@ js/tasks.js             Live listeners, notifications, points-to-task centre
 js/admin.js             Admin panel: users, stats, points supply, mass transfers, content
 js/content.js           Blog and site-page editors and public routes
 js/receipts.js          Transaction history and printable receipts (Print / Save PDF, Share)
+js/paylist.js           Compact payment lists: member payment history, admin payment requests with filters
 js/withdrawals.js       Withdrawal status tracker for members; admin approve / reject with reference or reason
 js/referrals.js         Referral dashboard: share buttons, Level 1 / Level 2 network, earnings per person and month
 js/progress.js          Course progress, completion rewards and certificates
