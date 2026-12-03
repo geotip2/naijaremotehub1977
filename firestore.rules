@@ -134,7 +134,7 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     match /shop/{id} {
-      allow read: if false;
+      allow read: if true;
       allow create, update, delete: if isAdmin();
     }
   }
