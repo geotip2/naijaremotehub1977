@@ -1,22 +1,36 @@
 name: Deploy Firestore Rules
+
 on:
   push:
     branches: [main]
+    paths:
+      - "firestore.rules"
+      - "firestore.indexes.json"
+      - "firebase.json"
+      - ".github/workflows/deploy-firestore.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-firestore-rules
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install -g firebase-tools
-      - name: Write service account key
-        env:
-          FIREBASE_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: printf '%s' "$FIREBASE_KEY" > $GITHUB_WORKSPACE/firebase-key.json
-      - run: firebase deploy --only firestore:rules --project geotick-76b5c
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: $GITHUB_WORKSPACE/firebase-key.json
+
+      # FIREBASE_SERVICE_ACCOUNT = the full JSON key of a service account (repository secret)
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Deploy Firestore rules and indexes
+        run: npx --yes firebase-tools@13 deploy --only firestore --project naijaremotehub-6f584 --non-interactive

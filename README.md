@@ -53,28 +53,19 @@ The site's main address is `https://naijaremotehub.com.ng`. It is used in `robot
 - Receipts are built from the `transactions` and `payment_requests` records. New transfers and swaps save a record after they succeed, so they get receipts from now on; older transfers and swaps have none.
 - Only one admin-controlled flag (`is_admin` on the user document) opens the admin panel in the browser, so your **Firestore security rules** must stop members from changing `is_admin`, `is_paid`, `balance` and `points_balance` on their own documents. Review them whenever you change features.
 
-## New data and Firestore rules
+## Firestore rules (deployed by GitHub Actions)
 
-These features add fields and collections. If your rules are strict, allow them:
+`firestore.rules` is the single source of truth for the database rules, and `.github/workflows/deploy-firestore.yml` publishes it to project `naijaremotehub-6f584` whenever `firestore.rules`, `firestore.indexes.json` or `firebase.json` change on `main` (or when you press "Run workflow" in the Actions tab).
 
-- `audit_logs`: admins may read and create; nobody may update or delete.
-- `support_tickets`: a member may create a ticket with their own `uid` and read, update their own tickets; admins may read and update all.
-- `users`: members must be able to update their own `courseProgress` and `courseRewarded` maps and `points_balance` (course rewards are paid by the browser, like the other points features, so they are not tamper-proof; move them to a Cloud Function if abuse becomes a concern).
-- `testimonials`: documents are named by the member's uid. A member may create or update their own (status must be `pending`), any signed-in user may read documents whose `status` is `approved`, admins may read, update and delete all.
-- `users`: members also update their own `phone`, `location`, `bio`, `profileUpdatedAt`, `dailyStreak` and `bestStreak`.
-- `materials`: new optional field `completion_points`.
-- `withdrawals`: optional `payoutReference` and `rejectionReason`.
+One-time setup:
+1. Google Cloud Console → IAM → Service Accounts: create (or reuse) a service account in project `naijaremotehub-6f584` with the roles **Firebase Rules Admin** and **Cloud Datastore Index Admin** (or simply **Firebase Admin**), and create a JSON key.
+2. GitHub → repository Settings → Secrets and variables → Actions → New repository secret named `FIREBASE_SERVICE_ACCOUNT`, paste the whole JSON file.
+3. Make sure the *Cloud Firestore API* and *Firebase Rules API* are enabled in the project.
 
-Example for the two new collections (adjust the admin check if you use a custom claim):
-
-```
-function isAdmin() { return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_admin == true; }
-match /audit_logs/{id} { allow read, create: if isAdmin(); allow update, delete: if false; }
-match /support_tickets/{id} {
-  allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
-  allow read, update: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
-}
-```
+Notes about the rules:
+- The app moves balances and points between members from the browser (transfers, referral commissions, points rewards), so any signed-in member can update user documents. The rules do stop anyone except an admin from changing `is_admin` / `isAdmin` / `admin` / `role`. To make money fields tamper-proof, move those operations into Cloud Functions and then tighten `users` update.
+- Any signed-in member can read the `users` and `transactions` collections (needed by the leaderboard, referral network and commission checks). Move these to a function if you want them private.
+- Collections covered: users, membership_plans, announcements, site_pages, blog_posts, settings, materials, tasks, shop_items, pointSupply, task_submissions, notifications, withdrawals, payment_requests, transactions, shop_purchases, material_unlocks, testimonials, support_tickets, audit_logs. Everything else is denied. If you add a feature that uses a new collection, add it here.
 
 ## Deploy
 

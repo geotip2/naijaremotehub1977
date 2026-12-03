@@ -1,142 +1,138 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function isSignedIn() {
       return request.auth != null;
-    }
-    function isAdmin() {
-      return isSignedIn() &&
-        (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_admin == true ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin"
-        );
     }
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('is_admin', false) == true;
+    }
+    // Fields that make someone an admin. Only an admin may ever change them.
+    function touchesAdminFlags() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['is_admin', 'isAdmin', 'admin', 'role']);
+    }
+
+    // ---------- members ----------
+    // The app moves balances and points between members from the browser (transfers,
+    // referral commissions), so any signed-in member may update a user document,
+    // but nobody except an admin can change admin flags.
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) &&
+        request.resource.data.get('is_admin', false) == false &&
+        !request.resource.data.keys().hasAny(['isAdmin', 'admin', 'role']);
+      allow update: if isAdmin() || (isSignedIn() && !touchesAdminFlags());
       allow delete: if isAdmin();
     }
+
+    // ---------- public / content ----------
     match /membership_plans/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
     match /announcements/{id} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow write: if isAdmin();
     }
     match /site_pages/{id} {
       allow read: if isAdmin() || resource.data.published == true;
-      allow create, update, delete: if isAdmin();
+      allow write: if isAdmin();
+    }
+    match /blog_posts/{id} {
+      allow read: if isAdmin() || resource.data.status == 'published';
+      allow write: if isAdmin();
+    }
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
     match /materials/{id} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
-    match /blog_posts/{id} {
-      allow read: if isAdmin() || resource.data.status == "published";
-      allow create, update, delete: if isAdmin();
-    }
     match /tasks/{id} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
+    match /shop_items/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /pointSupply/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---------- a member's own records ----------
     match /task_submissions/{id} {
-      allow read: if isSignedIn();
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update, delete: if isAdmin();
+    }
+    match /notifications/{id} {
+      allow read: if isAdmin() || isOwner(resource.data.uid);
       allow create: if isSignedIn();
       allow update: if isAdmin() || isOwner(resource.data.uid);
       allow delete: if isAdmin();
     }
-    match /notifications/{id} {
-      allow read, create: if isSignedIn();
-      allow update: if isOwner(resource.data.uid) || isAdmin();
-      allow delete: if isAdmin();
-    }
     match /withdrawals/{id} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
       allow update, delete: if isAdmin();
     }
     match /payment_requests/{id} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update: if isAdmin() || isOwner(resource.data.uid);
       allow delete: if isAdmin();
     }
+    // Readable by any signed-in member because the referral commission check looks up the
+    // referrer's records from the buyer's browser.
     match /transactions/{id} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
       allow update, delete: if isAdmin();
     }
+    match /shop_purchases/{id} {
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update: if isAdmin() || isOwner(resource.data.uid);
+      allow delete: if isAdmin();
+    }
+    match /material_unlocks/{id} {
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update: if isAdmin() || isOwner(resource.data.uid);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- member stories (document id = member uid) ----------
     match /testimonials/{id} {
-      allow read: if isAdmin() || resource.data.status == "published" || resource.data.published == true;
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /tickets/{id} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
+      allow read: if isAdmin() || resource.data.status == 'approved' || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid) && request.resource.data.status == 'pending';
+      allow update: if isAdmin() ||
+        (isOwner(resource.data.uid) && request.resource.data.uid == resource.data.uid && request.resource.data.status == 'pending');
       allow delete: if isAdmin();
     }
-    match /supportTickets/{id} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
-      allow delete: if isAdmin();
-    }
+
+    // ---------- support tickets ----------
     match /support_tickets/{id} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() || isAdmin();
+      allow read: if isAdmin() || isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update: if isAdmin() || (isOwner(resource.data.uid) && request.resource.data.uid == resource.data.uid);
       allow delete: if isAdmin();
     }
+
+    // ---------- admin audit log (append only) ----------
     match /audit_logs/{id} {
       allow read: if isAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /auditLog/{id} {
-      allow read: if isAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /activity_logs/{id} {
-      allow read: if isAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /logs/{id} {
-      allow read: if isAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /admin_logs/{id} {
-      allow read: if isAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
-    }
-    match /points_shop/{id} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
-    }
-    match /points_shop_items/{id} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
-    }
-    match /shop_items/{id} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
-    }
-    match /shop/{id} {
-      allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
     }
   }
 }
-// test
