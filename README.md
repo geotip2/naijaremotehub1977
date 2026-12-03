@@ -23,6 +23,7 @@ js/referrals.js         Referral dashboard: share buttons, Level 1 / Level 2 net
 js/progress.js          Course progress, completion rewards and certificates
 js/audit.js             Admin audit log (who did what, with search and CSV export)
 js/support.js           Support tickets: member form and replies, admin inbox
+js/profile.js           Member profile, streaks, badges, membership benefits, member stories (testimonials)
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
 js/pages.js             Small script used by the legal / contact pages
@@ -59,6 +60,8 @@ These features add fields and collections. If your rules are strict, allow them:
 - `audit_logs`: admins may read and create; nobody may update or delete.
 - `support_tickets`: a member may create a ticket with their own `uid` and read, update their own tickets; admins may read and update all.
 - `users`: members must be able to update their own `courseProgress` and `courseRewarded` maps and `points_balance` (course rewards are paid by the browser, like the other points features, so they are not tamper-proof; move them to a Cloud Function if abuse becomes a concern).
+- `testimonials`: documents are named by the member's uid. A member may create or update their own (status must be `pending`), any signed-in user may read documents whose `status` is `approved`, admins may read, update and delete all.
+- `users`: members also update their own `phone`, `location`, `bio`, `profileUpdatedAt`, `dailyStreak` and `bestStreak`.
 - `materials`: new optional field `completion_points`.
 - `withdrawals`: optional `payoutReference` and `rejectionReason`.
 
