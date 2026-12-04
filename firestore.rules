@@ -56,6 +56,7 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('membershipLevel', 0);
     }
     // Public-to-members display metadata; paid URLs and lesson bodies remain private.
+    // The admin live listener mirrors approved course metadata into this collection.
     match /material_catalog/{id} {
       allow read: if isSignedIn() && resource.data.get('status', '') == 'approved';
       allow write: if isAdmin();
