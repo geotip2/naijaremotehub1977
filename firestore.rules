@@ -68,7 +68,7 @@ service cloud.firestore {
         isSignedIn() &&
         resource.data.get('status', '') == 'approved' &&
         (
-          resource.data.get('min_level', 0) <= memberLevel() ||
+          resource.data.get('min_level', 1) <= memberLevel() ||
           (
             exists(/databases/$(database)/documents/material_unlocks/$(request.auth.uid + '_' + id)) &&
             get(/databases/$(database)/documents/material_unlocks/$(request.auth.uid + '_' + id)).data.get('expiresAt', request.time) > request.time
