@@ -26,3 +26,12 @@ body{font-family:Inter,system-ui,sans-serif}.page{display:none}.page.active{disp
   .submenu-lb{font-size:.9rem;font-weight:600}
 }
 .app-layout.app-top{margin-top:0}
+
+/* Keep the page exactly as wide as the phone screen. Anything wider makes mobile browsers
+   zoom the whole page out, which made the content look about 1.7 times too small. */
+body{overflow-x:hidden}
+header nav{scrollbar-width:none}header nav::-webkit-scrollbar{display:none}header nav button{white-space:nowrap;flex:0 0 auto}
+.app-main img,.app-main video,.app-main iframe{max-width:100%}
+.app-main input,.app-main select,.app-main textarea{max-width:100%}
+.app-main .btn{max-width:100%}
+.app-main pre,.app-main code{white-space:pre-wrap;overflow-wrap:anywhere}
