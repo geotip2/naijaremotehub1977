@@ -25,3 +25,4 @@ body{font-family:Inter,system-ui,sans-serif}.page{display:none}.page.active{disp
   .submenu-ic{font-size:1.15rem;width:1.5rem;text-align:center}
   .submenu-lb{font-size:.9rem;font-weight:600}
 }
+.app-layout.app-top{margin-top:0}
