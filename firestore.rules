@@ -53,6 +53,8 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /materials/{id} {
+      // Ebook metadata remains readable to signed-in members; pending items are hidden by the app.
+      // Actual PDF bytes are protected by Storage rules and require approval plus the right level.
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
