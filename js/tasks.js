@@ -1,6 +1,6 @@
 async function syncCourseCatalog(docs){if(!(userData&&userData.is_admin===true))return;const safeFields=["title","description","category","min_level","minLevel","points_cost","pointsCost","completion_points","status","createdAt"];for(let i=0;i<docs.length;i+=400){const batch=db.batch();docs.slice(i,i+400).forEach(doc=>{const m=doc.data()||{},ref=db.collection("material_catalog").doc(doc.id);if(m.status==="approved"&&m.is_text_lesson!==true){const data={};safeFields.forEach(k=>{if(Object.prototype.hasOwnProperty.call(m,k))data[k]=m[k]});batch.set(ref,data,{merge:false});}else batch.delete(ref);});await batch.commit();}const c=document.getElementById("materialsGrid");if(c){const snap=await db.collection("material_catalog").where("status","==","approved").get();renderMaterials(snap.docs);}}
 "use strict";
-let materialsListenerMode=null;
+// Start the course listener only after the member profile has loaded.\nlet materialsListenerMode=null;
 function startMaterialsListener(){
   const mode=userData&&userData.is_admin===true?"admin":"member";
   if(materialsListenerMode===mode&&materialsUnsubscribe)return;
