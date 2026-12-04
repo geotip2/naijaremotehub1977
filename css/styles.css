@@ -12,10 +12,10 @@ body{font-family:Inter,system-ui,sans-serif}.page{display:none}.page.active{disp
    a slim icon rail on phones, a full icon + label sidebar from tablet width up. */
 .app-layout{display:flex;align-items:flex-start;gap:.6rem;margin-top:1.25rem}
 .app-main{flex:1 1 0;min-width:0}
-.submenu-grid{display:flex;flex-direction:column;gap:.2rem;flex:0 0 66px;width:66px;align-self:flex-start;background:#fff;border:1px solid #e5e7eb;border-radius:1rem;padding:.35rem;box-shadow:0 12px 35px rgba(15,23,42,.06);scrollbar-width:thin}
+.submenu-grid{display:flex;flex-direction:column;gap:.2rem;flex:0 0 72px;width:72px;align-self:flex-start;background:#fff;border:1px solid #e5e7eb;border-radius:1rem;padding:.35rem;box-shadow:0 12px 35px rgba(15,23,42,.06);scrollbar-width:thin}
 .submenu-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;width:100%;border:0;border-radius:.75rem;background:transparent;color:#374151;padding:.5rem .1rem;text-align:center;cursor:pointer;font-family:inherit}
 .submenu-ic{font-size:1.3rem;line-height:1;flex:0 0 auto}
-.submenu-lb{font-size:.56rem;line-height:1.1;font-weight:700;overflow-wrap:anywhere;max-width:100%}
+.submenu-lb{font-size:.52rem;line-height:1.1;font-weight:700;overflow-wrap:anywhere;max-width:100%}
 .submenu-btn:hover,.submenu-btn:focus-visible{background:#e8f5ee;color:#006b40;outline:none}
 .submenu-btn.active{background:#008751;color:#fff}
 @media (min-width:768px){
