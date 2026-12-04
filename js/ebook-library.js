@@ -43,6 +43,18 @@
     const btn = el("seedTextLessonsBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Adding lessons…"; }
     try {
+      // Preserve older materials before the stricter publication rules take effect.
+      const legacySnap = await db.collection("materials").get();
+      const legacyDocs = legacySnap.docs.filter(d => { const m = d.data() || {}; return !m.status && !m.is_text_lesson; });
+      for (let i = 0; i < legacyDocs.length; i += 400) {
+        const batch = db.batch();
+        legacyDocs.slice(i, i + 400).forEach(d => {
+          const m = d.data() || {};
+          const level = typeof m.min_level === "number" ? m.min_level : (typeof m.minLevel === "number" ? m.minLevel : (m.is_free === true ? 0 : 1));
+          batch.update(d.ref, {status: "approved", min_level: level});
+        });
+        await batch.commit();
+      }
       let added = 0, existing = 0;
       for (const lesson of LESSONS) {
         const ref = db.collection("materials").doc("text_" + lesson.key);
