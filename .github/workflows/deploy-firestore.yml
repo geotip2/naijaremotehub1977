@@ -1,10 +1,11 @@
-name: Deploy Firestore Rules
+name: Deploy Firebase Security Rules
 
 on:
   push:
     branches: [main]
     paths:
       - "firestore.rules"
+      - "storage.rules"
       - "firestore.indexes.json"
       - "firebase.json"
       - ".github/workflows/deploy-firestore.yml"
@@ -14,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-firestore-rules
+  group: deploy-firebase-security-rules
   cancel-in-progress: false
 
 jobs:
@@ -36,5 +37,5 @@ jobs:
         run: |
           jq -r '"service account: " + .client_email, "key project: " + .project_id' "$GOOGLE_APPLICATION_CREDENTIALS"
 
-      - name: Deploy Firestore rules and indexes
-        run: npx --yes firebase-tools@13 deploy --only firestore --project naijaremotehub-6f584 --non-interactive
+      - name: Deploy Firestore and Storage rules
+        run: npx --yes firebase-tools@13 deploy --only firestore,storage --project naijaremotehub-6f584 --non-interactive
