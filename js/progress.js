@@ -67,8 +67,7 @@ function renderMaterials(docs) {
     const rewardPaid = Number(((userData && userData.courseRewarded) || {})[doc.id] || 0);
     let actions = "";
     if (unlocked) {
-      actions = (m.video_url ? '<a class="btn btn-green text-center block" href="' + safeUrl(m.video_url) + '" target="_blank" rel="noopener">▶ Watch Video</a>' : "") + " " +
-        (m.pdf_url ? '<a class="btn btn-light text-center block mt-2" href="' + safeUrl(m.pdf_url) + '" target="_blank" rel="noopener">📄 Download PDF</a>' : "") + " " +
+      actions = '<button type="button" class="btn btn-green w-full" onclick="openCourseMaterial(\\'' + id + '\\')">📖 Open Course</button><div id="courseContent_' + id + '" class="mt-2 space-y-2"></div>' +
         (hasUnlock ? '<p class="text-xs text-green-700 font-bold mt-2">✅ Unlocked with Points - 7 days</p>' : "");
       if (done) {
         actions += '<div class="rounded-xl bg-green-50 border border-green-200 p-3 text-sm mt-2"><b>✅ Completed</b>' + (done.at ? " on " + safeText(cpDate(done.at)) : "") + (rewardPaid > 0 ? " · +" + rewardPaid.toLocaleString("en-NG") + " points earned" : "") + '</div>' +
@@ -148,4 +147,24 @@ function courseCertificate(id) {
   if (!w) return alert("Please allow pop-ups to open your certificate.");
   w.document.write('<html><head><title>Certificate</title><style>body{font-family:Arial;text-align:center;padding:60px}.box{border:8px double #15803d;padding:50px}h1{color:#15803d}</style></head><body><div class="box"><h2>🏆 NaijaRemoteHub</h2><h1>Certificate of Completion</h1><p>This certifies that</p><h2>' + name + '</h2><p>has successfully completed the course</p><h3>' + title + '</h3><p>' + date + '</p><button onclick="window.print()">Print Certificate</button></div></body></html>');
   w.document.close();
+}
+
+async function openCourseMaterial(id) {
+  const box = document.getElementById("courseContent_" + id);
+  const doc = materialDocsCache.find(function (d) { return d.id === id; });
+  if (!box || !doc) return;
+  if (!cpUnlocked(doc)) { box.textContent = "Upgrade or unlock this course to access its materials."; return; }
+  box.textContent = "Loading course materials…";
+  try {
+    const snap = await db.collection("materials").doc(id).get();
+    if (!snap.exists) throw new Error("Course materials are not available.");
+    const m = snap.data() || {};
+    const links = [];
+    if (m.video_url && safeUrl(m.video_url) !== "#") links.push('<a class="btn btn-green block text-center" href="' + safeText(safeUrl(m.video_url)) + '" target="_blank" rel="noopener noreferrer">▶ Watch Video</a>');
+    if (m.pdf_url && safeUrl(m.pdf_url) !== "#") links.push('<a class="btn btn-light block text-center" href="' + safeText(safeUrl(m.pdf_url)) + '" target="_blank" rel="noopener noreferrer">📄 Download PDF</a>');
+    if (m.content) links.push('<div class="rounded-xl bg-slate-50 p-3 text-sm whitespace-pre-wrap">' + safeText(m.content) + '</div>');
+    box.innerHTML = links.length ? links.join("") : '<p class="text-sm text-slate-500">No course files have been added yet.</p>';
+  } catch (e) {
+    box.textContent = friendlyError(e);
+  }
 }
