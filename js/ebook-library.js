@@ -1,4 +1,5 @@
 "use strict";
+// NaijaRemoteHub ebook library: admin approval and membership-gated PDF delivery.
 (function () {
   const EBOOKS = [
     {key:"01-your-first-virtual-assistant-client",title:"Your First Virtual Assistant Client",category:"Virtual Assistant",level:0},
