@@ -55,16 +55,23 @@ service cloud.firestore {
     function memberLevel() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('membershipLevel', 0);
     }
+    // Public-to-members display metadata; paid URLs and lesson bodies remain private.
+    match /material_catalog/{id} {
+      allow read: if isSignedIn() && resource.data.get('status', '') == 'approved';
+      allow write: if isAdmin();
+    }
     match /materials/{id} {
-      // Approved text-lesson cards (title/description/category only) are visible to all
-      // signed-in members. Paid lesson bodies are stored separately below.
-      // Other materials remain restricted to their required membership level.
+      // Full course records are readable only by admins, eligible members, or
+      // members with a current points-based unlock.
       allow read: if isAdmin() || (
         isSignedIn() &&
         resource.data.get('status', '') == 'approved' &&
         (
-          resource.data.get('is_text_lesson', false) == true ||
-          resource.data.get('min_level', 0) <= memberLevel()
+          resource.data.get('min_level', 0) <= memberLevel() ||
+          (
+            exists(/databases/$(database)/documents/material_unlocks/$(request.auth.uid + '_' + id)) &&
+            get(/databases/$(database)/documents/material_unlocks/$(request.auth.uid + '_' + id)).data.get('expiresAt', request.time) > request.time
+          )
         )
       );
       allow write: if isAdmin();
