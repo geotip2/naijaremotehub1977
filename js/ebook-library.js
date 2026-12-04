@@ -17,7 +17,7 @@
   let memberUnsub = null, adminUnsub = null;
   const byId = id => document.getElementById(id);
   const isAdmin = () => !!(currentUser && userData && userData.is_admin === true);
-  const slugFile = name => String(name || "").toLowerCase().replace(/\\.pdf$/i,"").replace(/[^a-z0-9-]/g,"");
+  const slugFile = name => String(name || "").toLowerCase().replace(/\.pdf$/i,"").replace(/[^a-z0-9-]/g,"");
   function injectAdminPanel() {
     if (!isAdmin() || byId("ebookAdminPanel")) return;
     const host = byId("adminMaterials");
@@ -145,12 +145,15 @@
     if(memberUnsub){memberUnsub();memberUnsub=null;}
     if(adminUnsub){adminUnsub();adminUnsub=null;}
     if(!user){ebookCache=[];const b=byId("ebookLibraryCards");if(b)b.innerHTML='<p class="text-sm text-slate-500">Log in to access the ebook library.</p>';return;}
-    setTimeout(()=>{
+    let tries=0;
+    const bootLibrary=()=>{
+      if(!userData && tries++<40){setTimeout(bootLibrary,250);return;}
       injectMemberLibrary();
       if(isAdmin())startAdminEbooks();
       else startMemberEbooks();
       if(isAdmin())loadEbookAdminQueue();
-    },0);
+    };
+    setTimeout(bootLibrary,100);
   });
   window.uploadNaijaRemoteHubEbooks=uploadNaijaRemoteHubEbooks;
   window.reviewNaijaEbook=reviewNaijaEbook;
