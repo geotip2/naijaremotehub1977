@@ -26,6 +26,7 @@ js/audit.js             Admin audit log (who did what, with search and CSV expor
 js/support.js           Support tickets: member form and replies, admin inbox
 js/bankaccounts.js      Saved bank accounts for withdrawals (up to 5, stored on the member's user document) and the Nigerian bank list
 js/analytics.js         Admin analytics: members, revenue, commissions, withdrawals, charts, CSV export
+js/pager.js             Shared paging (10 per page) and Read more toggles for tasks, shop and jobs
 js/jobs.js              Job board: admin posts jobs, members search, save and apply
 js/profile.js           Member profile, streaks, badges, membership benefits, member stories (testimonials)
 js/boot.js              Start-up code. Must load last

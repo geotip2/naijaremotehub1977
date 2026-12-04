@@ -10,7 +10,7 @@
 */
 const JOB_CATEGORIES = ["Customer Support", "Virtual Assistant", "Writing & Content", "Design", "Development", "Marketing & Social Media", "Data Entry", "Sales", "Other"];
 const JOB_TYPES = ["Full-time", "Part-time", "Contract", "Gig / Freelance", "Internship"];
-const jobState = { all: [], q: "", cat: "all", type: "all", saved: false, limit: 12, adminAll: [], loaded: false };
+const jobState = { all: [], q: "", cat: "all", type: "all", saved: false, adminAll: [], loaded: false };
 
 function jbToday() { return new Date().toISOString().slice(0, 10); }
 function jbMs(t) { return t && t.toMillis ? t.toMillis() : 0; }
@@ -40,8 +40,7 @@ async function loadJobs() {
     box.innerHTML = '<div class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">Jobs could not be loaded ("' + safeText((e && e.code) || "error") + '"). <button type="button" class="underline font-bold" onclick="loadJobs()">Try again</button></div>';
   }
 }
-function setJobFilter(key, val) { jobState[key] = val; jobState.limit = 12; renderJobs(); }
-function jobsMore() { jobState.limit += 12; renderJobs(); }
+function setJobFilter(key, val) { jobState[key] = val; pgReset("jobs"); renderJobs(); }
 
 function renderJobs() {
   const box = document.getElementById("jobsList");
@@ -59,9 +58,9 @@ function renderJobs() {
     if (jobState.type !== "all" && j.type !== jobState.type) return false;
     return !q || [j.title, j.company, j.category, j.location, j.description].join(" ").toLowerCase().indexOf(q) !== -1;
   });
-  if (!jobState.all.length) { box.innerHTML = '<p class="text-sm text-slate-500">No jobs posted yet. Check back soon.</p>'; return; }
-  if (!rows.length) { box.innerHTML = '<p class="text-sm text-slate-500">No jobs match your search.</p>'; return; }
-  const shown = rows.slice(0, jobState.limit);
+  if (!jobState.all.length) { box.innerHTML = '<p class="text-sm text-slate-500">No jobs posted yet. Check back soon.</p>'; pgMount("jobs", 0); return; }
+  if (!rows.length) { box.innerHTML = '<p class="text-sm text-slate-500">No jobs match your search.</p>'; pgMount("jobs", 0); return; }
+  const pg = pgSlice("jobs", rows), shown = pg.items;
   box.innerHTML = '<div class="grid md:grid-cols-2 gap-3">' + shown.map(function (j) {
     const id = safeText(j.id), locked = Number(j.min_level || 0) > lvl, isSaved = !!saved[j.id], done = applied[j.id];
     const apply = locked
@@ -72,9 +71,10 @@ function renderJobs() {
       '<h3 class="font-extrabold mt-2 break-words">' + safeText(j.title) + '</h3><p class="text-sm text-slate-600">' + safeText(j.company || "") + (j.location ? " · 📍 " + safeText(j.location) : "") + '</p>' +
       (j.pay ? '<p class="text-sm font-bold text-green-800 mt-1">💰 ' + safeText(j.pay) + '</p>' : "") +
       '<details class="mt-2 text-sm flex-1"><summary class="cursor-pointer text-green-700 font-bold">Details</summary><p class="mt-1 whitespace-pre-wrap break-words text-slate-700">' + safeText(j.description || "No description.") + '</p></details>' +
-      '<p class="text-xs text-slate-400 mt-2">Posted ' + safeText(jbDate(jbMs(j.createdAt))) + (j.deadline ? " · Closes " + safeText(j.deadline) : "") + '</p>' +
+      '<p class="text-xs text-slate-400 mt-2">Posted ' + safeText(jbDate(jbMs(j.createdAt))) + (j.deadline ? " · Closes " + safeText(j.deadline) : "") + (j.source ? " · via " + safeText(j.source) : "") + '</p>' +
       '<div class="flex gap-2 mt-3">' + apply + '<button type="button" class="btn btn-light !py-2" aria-label="' + (isSaved ? "Remove from saved" : "Save job") + '" onclick="toggleSaveJob(\'' + id + '\')">' + (isSaved ? "★" : "☆") + '</button></div></article>';
-  }).join("") + '</div>' + (rows.length > shown.length ? '<button type="button" class="btn btn-light w-full !py-2 text-sm mt-3" onclick="jobsMore()">Show more (' + (rows.length - shown.length) + ')</button>' : "");
+  }).join("") + '</div>';
+  pgMount("jobs", rows.length);
 }
 
 async function toggleSaveJob(id) {
@@ -163,4 +163,35 @@ async function adminJobDelete(id) {
   if (!(userData && userData.is_admin === true) || !confirm("Delete this job permanently?")) return;
   const j = jobState.adminAll.find(function (x) { return x.id === id; });
   try { await db.collection("jobs").doc(id).delete(); logAudit("job_deleted", "Job deleted: " + (j ? j.title : id), { job: id }); loadAdminJobs(); } catch (e) { alert(friendlyError(e)); }
+}
+
+/* ---------- starter jobs (found live on Remotive on 4 Dec 2026, all "Worldwide" so Nigeria is eligible) ---------- */
+const STARTER_JOBS = [
+  { title: "Virtual Assistant (Student Travel Company)", company: "Hire Overseas", category: "Virtual Assistant", type: "Full-time", location: "Remote - Worldwide", pay: "Not stated", min_level: 0, featured: true,
+    apply_to: "https://remotive.com/remote/jobs/all-others/virtual-assistant-4775595", description: "Manage Amazon storefront listings, website content, WhatsApp student groups and international vendor bookings for a student travel company.\n\nRequirements: 2+ years as a virtual assistant or in operations, Amazon Seller Central skills. Applicants must send a resume, a 1-2 minute Loom video and examples of past work.\n\nClick Apply to open the original listing. A real employer never asks you to pay." },
+  { title: "Junior Graphic Designer", company: "SKYVE", category: "Design", type: "Gig / Freelance", location: "Remote - Worldwide", pay: "Not stated", min_level: 0, featured: false,
+    apply_to: "https://remotive.com/remote/jobs/design/junior-graphic-designer-5632796", description: "SKYVE, a European e-commerce company with its own consumer brands, needs a detail-focused junior designer to turn rough concepts into polished Amazon listing images, packaging files and print-ready assets.\n\nTools: Canva and Adobe Illustrator.\n\nClick Apply to open the original listing. A real employer never asks you to pay." },
+  { title: "Customer Experience Agent (Live Chat & Email)", company: "Remote World", category: "Customer Support", type: "Full-time", location: "Remote - Worldwide", pay: "$2,200 - $3,500 per month", min_level: 1, featured: true,
+    apply_to: "https://remotive.com/remote/jobs/customer-service/customer-experience-agent-4541235", description: "Support customers through live chat and email on payments, accounts, features and onboarding. Investigate transaction issues, follow financial communication standards and report recurring problems to the product team.\n\nClick Apply to open the original listing. A real employer never asks you to pay." },
+  { title: "Customer Support Specialist (AI Voice Platform)", company: "Hire Overseas", category: "Customer Support", type: "Full-time", location: "Remote - Worldwide", pay: "Paid in USD, twice a month", min_level: 1, featured: false,
+    apply_to: "https://remotive.com/remote/jobs/customer-service/customer-support-specialist-4830956", description: "Handle inbound tickets, troubleshoot issues for developers and non-technical users of an AI voice automation platform, and document recurring problems for the help centre.\n\nOnly candidates who submit a Loom video will be considered.\n\nClick Apply to open the original listing. A real employer never asks you to pay." },
+  { title: "Virtual Assistant - Admin, HR & Customer Success", company: "Parcero", category: "Virtual Assistant", type: "Contract", location: "Remote - Worldwide", pay: "Revenue share, paid monthly in USD/GBP", min_level: 1, featured: false,
+    apply_to: "https://remotive.com/remote/jobs/all-others/virtual-assistant-admin-hr-cx-5531922", description: "Independent contractor role covering admin, HR and customer success: CRM and tracker upkeep, sourcing and onboarding contractors, client follow-ups and polished business documents.\n\nRequirements: VA or executive-assistant experience, strong English, tools such as Notion, Airtable, HubSpot and Zapier, and a reliable internet, headset and camera setup.\n\nClick Apply to open the original listing. A real employer never asks you to pay." }
+];
+async function importStarterJobs() {
+  if (!(userData && userData.is_admin === true)) return showNotice("jobMsg", "Admin only.");
+  if (!confirm("Publish the " + STARTER_JOBS.length + " suggested live jobs now?")) return;
+  try {
+    const have = {}; (await db.collection("jobs").get()).forEach(function (d) { have[(d.data() || {}).apply_to] = true; });
+    const close = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    let added = 0;
+    for (const j of STARTER_JOBS) {
+      if (have[j.apply_to]) continue;
+      await db.collection("jobs").add(Object.assign({}, j, { source: "Remotive", deadline: close, active: true, createdAt: serverTimestamp(), createdBy: currentUser.uid }));
+      logAudit("job_posted", "Job posted: " + j.title, { company: j.company, category: j.category });
+      added++;
+    }
+    showNotice("jobMsg", added ? added + " job(s) published. They stay open for 30 days." : "These jobs are already published.", "success");
+    loadAdminJobs();
+  } catch (e) { showNotice("jobMsg", friendlyError(e)); }
 }

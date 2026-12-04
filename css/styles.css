@@ -35,3 +35,4 @@ header nav{scrollbar-width:none}header nav::-webkit-scrollbar{display:none}heade
 .app-main input,.app-main select,.app-main textarea{max-width:100%}
 .app-main .btn{max-width:100%}
 .app-main pre,.app-main code{white-space:pre-wrap;overflow-wrap:anywhere}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
