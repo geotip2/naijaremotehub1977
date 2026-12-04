@@ -1,0 +1,32 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function userDoc() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() {
+      return signedIn() && userDoc().get('is_admin', false) == true;
+    }
+    function userLevel() {
+      return !signedIn() ? 0 :
+        (userDoc().get('membershipLevel', 0) is int
+          ? userDoc().get('membershipLevel', 0)
+          : (userDoc().get('is_paid', false) == true ? 1 : 0));
+    }
+    function ebookDoc(materialId) {
+      return firestore.get(/databases/(default)/documents/materials/$(materialId)).data;
+    }
+    match /ebooks/{materialId}/{fileName} {
+      allow read: if isAdmin() ||
+        (signedIn()
+          && ebookDoc(materialId).get('is_ebook', false) == true
+          && ebookDoc(materialId).get('status', '') == 'approved'
+          && userLevel() >= ebookDoc(materialId).get('min_level', 0));
+      allow create, update: if isAdmin()
+        && request.resource.size < 30 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isAdmin();
+    }
+  }
+}
