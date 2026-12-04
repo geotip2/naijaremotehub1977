@@ -67,7 +67,7 @@ function renderMaterials(docs) {
     const rewardPaid = Number(((userData && userData.courseRewarded) || {})[doc.id] || 0);
     let actions = "";
     if (unlocked) {
-      actions = '<button type="button" class="btn btn-green w-full" onclick="openCourseMaterial(\\'' + id + '\\')">📖 Open Course</button><div id="courseContent_' + id + '" class="mt-2 space-y-2"></div>' +
+      actions = '<button type="button" class="btn btn-green w-full" onclick="openCourseMaterial(\'' + id + '\')">📖 Open Course</button><div id="courseContent_' + id + '" class="mt-2 space-y-2"></div>' +
         (hasUnlock ? '<p class="text-xs text-green-700 font-bold mt-2">✅ Unlocked with Points - 7 days</p>' : "");
       if (done) {
         actions += '<div class="rounded-xl bg-green-50 border border-green-200 p-3 text-sm mt-2"><b>✅ Completed</b>' + (done.at ? " on " + safeText(cpDate(done.at)) : "") + (rewardPaid > 0 ? " · +" + rewardPaid.toLocaleString("en-NG") + " points earned" : "") + '</div>' +
