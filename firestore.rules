@@ -52,16 +52,30 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+    function memberLevel() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('membershipLevel', 0);
+    }
     match /materials/{id} {
-      // Members can read only approved materials within their membership level.
-      // Admins retain full access to review, publish, edit and remove materials.
+      // Approved text-lesson cards (title/description/category only) are visible to all
+      // signed-in members. Paid lesson bodies are stored separately below.
+      // Other materials remain restricted to their required membership level.
       allow read: if isAdmin() || (
         isSignedIn() &&
         resource.data.get('status', '') == 'approved' &&
         (
-          resource.data.get('min_level', 0) <= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('membershipLevel', 0) ||
-          (resource.data.get('min_level', 0) <= 1 && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('is_paid', false) == true)
+          resource.data.get('is_text_lesson', false) == true ||
+          resource.data.get('min_level', 0) <= memberLevel()
         )
+      );
+      allow write: if isAdmin();
+    }
+    match /paid_material_content/{id} {
+      // Premium lesson text is delivered only to admins and members whose stored
+      // membershipLevel meets the lesson's required level. is_paid alone is not trusted.
+      allow read: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.get('status', '') == 'approved' &&
+        resource.data.get('min_level', 1) <= memberLevel()
       );
       allow write: if isAdmin();
     }
