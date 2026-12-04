@@ -53,7 +53,7 @@ function renderCourseSummary() {
 function renderMaterials(docs) {
   const c = document.getElementById("materialsGrid");
   if (!c) return;
-  if (docs) materialDocsCache = docs;
+  if (docs) materialDocsCache = docs.filter(function (doc) { return !((doc.data() || {}).is_text_lesson === true); });
   docs = materialDocsCache;
   courseSig = cpSignature();
   renderCourseSummary();
