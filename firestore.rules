@@ -53,9 +53,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /materials/{id} {
-      // Ebook metadata remains readable to signed-in members; pending items are hidden by the app.
-      // Actual PDF bytes are protected by Storage rules and require approval plus the right level.
-      allow read: if isSignedIn();
+      // Members can read only approved materials within their membership level.
+      // Admins retain full access to review, publish, edit and remove materials.
+      allow read: if isAdmin() || (
+        isSignedIn() &&
+        resource.data.get('status', '') == 'approved' &&
+        (
+          resource.data.get('min_level', 0) <= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('membershipLevel', 0) ||
+          (resource.data.get('min_level', 0) <= 1 && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('is_paid', false) == true)
+        )
+      );
       allow write: if isAdmin();
     }
     match /tasks/{id} {
