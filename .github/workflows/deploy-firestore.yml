@@ -47,5 +47,4 @@ jobs:
       - name: Deploy website hosting
         run: npx --yes firebase-tools@13 deploy --only hosting --project naijaremotehub-6f584 --non-interactive
 
-      - name: Deploy Storage rules (requires Firebase Storage to be initialized)
-        run: npx --yes firebase-tools@13 deploy --only storage --project naijaremotehub-6f584 --non-interactive
+      # Storage rules are unchanged; the current learning library stores text in Firestore.
