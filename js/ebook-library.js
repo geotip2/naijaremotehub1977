@@ -111,6 +111,8 @@
     if (adminUnsub) adminUnsub();
     if (!isAdmin()) return;
     adminUnsub = db.collection("materials").where("is_text_lesson", "==", true).onSnapshot(() => loadTextLessonQueue(), () => {});
+    // Seed the prepared lessons automatically for an authenticated admin; deterministic IDs prevent duplicates.
+    seedNaijaTextLessons();
   }
   auth.onAuthStateChanged(user => {
     if (memberUnsub) { memberUnsub(); memberUnsub = null; }
