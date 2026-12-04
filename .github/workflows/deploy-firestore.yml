@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     paths:
+      - "index.html"
+      - "js/**"
+      - "css/**"
+      - "icons/**"
       - "firestore.rules"
       - "storage.rules"
       - "firestore.indexes.json"
@@ -39,6 +43,9 @@ jobs:
 
       - name: Deploy Firestore rules and indexes
         run: npx --yes firebase-tools@13 deploy --only firestore --project naijaremotehub-6f584 --non-interactive
+
+      - name: Deploy website hosting
+        run: npx --yes firebase-tools@13 deploy --only hosting --project naijaremotehub-6f584 --non-interactive
 
       - name: Deploy Storage rules (requires Firebase Storage to be initialized)
         run: npx --yes firebase-tools@13 deploy --only storage --project naijaremotehub-6f584 --non-interactive
