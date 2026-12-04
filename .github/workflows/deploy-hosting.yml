@@ -1,0 +1,33 @@
+name: Deploy NaijaRemoteHub Hosting
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "js/**"
+      - "css/**"
+      - "icons/**"
+      - "firebase.json"
+      - ".github/workflows/deploy-hosting.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-naijaremotehub-hosting
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Deploy website to Firebase Hosting
+        run: npx --yes firebase-tools@13 deploy --only hosting --project naijaremotehub-6f584 --non-interactive
