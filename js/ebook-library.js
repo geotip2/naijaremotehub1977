@@ -34,9 +34,30 @@
     box.innerHTML = cache.map(doc => {
       const m = doc.data() || {}, paid = Number(m.min_level || 0) > 0;
       const canRead = level >= Number(m.min_level || 0);
-      const content = canRead ? '<details class="mt-3 border-t pt-3"><summary class="cursor-pointer font-bold text-green-800">Read full lesson</summary><div class="mt-3 text-sm leading-7 whitespace-pre-wrap">' + escapeHtml(m.content || m.description || "") + '</div></details>' : '<div class="mt-3 rounded-xl bg-slate-100 p-3 text-sm">🔒 This lesson is reserved for paid members. Upgrade your membership to read the full material.</div>';
+      const content = !canRead
+        ? '<div class="mt-3 rounded-xl bg-slate-100 p-3 text-sm">🔒 This lesson is reserved for paid members. Upgrade your membership to read the full material.</div>'
+        : (paid
+          ? '<div class="mt-3 border-t pt-3"><button type="button" class="font-bold text-green-800" onclick="readTextLesson(\'' + doc.id + '\')">Read full lesson</button><div id="textLessonContent_' + doc.id + '" class="mt-3 text-sm leading-7 whitespace-pre-wrap"></div></div>'
+          : '<details class="mt-3 border-t pt-3"><summary class="cursor-pointer font-bold text-green-800">Read full lesson</summary><div class="mt-3 text-sm leading-7 whitespace-pre-wrap">' + escapeHtml(m.content || m.description || "") + '</div></details>');
       return '<article class="bg-white rounded-2xl border shadow-soft p-5 flex flex-col"><div class="flex flex-wrap gap-2"><span class="pill ' + (paid ? 'bg-amber-100 text-amber-900' : 'bg-green-100 text-green-800') + '">' + (paid ? 'PAID MEMBERS' : 'ALL MEMBERS') + '</span><span class="pill bg-slate-100 text-slate-700">' + escapeHtml(m.category || "General") + '</span></div><h3 class="font-extrabold text-lg mt-3">' + escapeHtml(m.title || "Learning material") + '</h3><p class="text-sm text-slate-600 mt-2">' + escapeHtml(m.description || "") + '</p>' + content + '<p class="text-xs text-slate-400 mt-4">Written by NaijaRemoteHub</p></article>';
     }).join("");
+  }
+  async function readTextLesson(id) {
+    const target = el("textLessonContent_" + id);
+    const doc = cache.find(item => item.id === id);
+    if (!target || !doc) return;
+    if (getUserLevel(userData || {}) < Number((doc.data() || {}).min_level || 0)) {
+      target.textContent = "This lesson is reserved for paid members.";
+      return;
+    }
+    target.textContent = "Loading lesson…";
+    try {
+      const snap = await db.collection("paid_material_content").doc(id).get();
+      if (!snap.exists) throw new Error("Paid lesson content is not available yet. Please contact support.");
+      target.textContent = (snap.data() || {}).content || "Lesson content is not available.";
+    } catch (e) {
+      target.textContent = friendlyError(e);
+    }
   }
   async function seedNaijaTextLessons() {
     if (!isAdmin()) return alert("Admin only.");
@@ -59,14 +80,27 @@
       for (const lesson of LESSONS) {
         const ref = db.collection("materials").doc("text_" + lesson.key);
         const snap = await ref.get();
-        if (snap.exists) { existing++; continue; }
-        await ref.set({
+        const contentRef = db.collection("paid_material_content").doc(ref.id);
+        if (snap.exists) {
+          const old = snap.data() || {};
+          const oldLevel = Number(old.min_level != null ? old.min_level : lesson.level);
+          if (oldLevel > 0 && old.content) {
+            await contentRef.set({content: old.content, min_level: oldLevel, status: old.status || "pending", updatedAt: serverTimestamp()});
+            await ref.update({content: firebase.firestore.FieldValue.delete()});
+          }
+          existing++;
+          continue;
+        }
+        const metadata = {
           title: lesson.title, category: lesson.category, description: lesson.description,
-          content: lesson.content, content_format: "plain_text", is_text_lesson: true,
+          content_format: "plain_text", is_text_lesson: true,
           is_ebook: false, is_free: lesson.level === 0, min_level: lesson.level, minLevel: lesson.level,
           points_cost: 0, pointsCost: 0, completion_points: 0,
           status: "pending", createdAt: serverTimestamp(), createdBy: currentUser.uid
-        });
+        };
+        if (lesson.level === 0) metadata.content = lesson.content;
+        await ref.set(metadata);
+        if (lesson.level > 0) await contentRef.set({content: lesson.content, min_level: lesson.level, status: "pending", createdAt: serverTimestamp(), createdBy: currentUser.uid});
         added++;
       }
       showNotice("textLessonSeedMsg", added + " new lessons added to the approval queue. " + existing + " already existed and were left unchanged.", "success");
@@ -81,8 +115,16 @@
       const snap = await db.collection("materials").where("is_text_lesson", "==", true).get();
       if (snap.empty) { box.innerHTML = '<p class="text-sm text-slate-500">No text lessons queued yet. Use the button above to add the 12 prepared lessons.</p>'; return; }
       const docs = snap.docs.slice().sort((a,b) => String(a.data().category || "").localeCompare(String(b.data().category || "")) || String(a.data().title || "").localeCompare(String(b.data().title || "")));
-      box.innerHTML = docs.map(doc => {
-        const m = doc.data() || {}, status = m.status || "pending", paid = Number(m.min_level || 0) > 0;
+      const prepared = await Promise.all(docs.map(async doc => {
+        const m = doc.data() || {};
+        if (Number(m.min_level || 0) > 0 && !m.content) {
+          const paidSnap = await db.collection("paid_material_content").doc(doc.id).get();
+          if (paidSnap.exists) m.content = (paidSnap.data() || {}).content || "";
+        }
+        return {doc, m};
+      }));
+      box.innerHTML = prepared.map(({doc, m}) => {
+        const status = m.status || "pending", paid = Number(m.min_level || 0) > 0;
         const cls = status === "approved" ? "bg-green-100 text-green-800" : status === "rejected" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900";
         return '<article class="border rounded-xl p-3"><div class="flex flex-wrap justify-between gap-2"><div><b>' + escapeHtml(m.title) + '</b><p class="text-xs text-slate-500">' + escapeHtml(m.category) + ' · ' + (paid ? 'Paid members' : 'All members') + '</p></div><span class="pill ' + cls + '">' + escapeHtml(status.toUpperCase()) + '</span></div><details class="mt-2"><summary class="cursor-pointer text-sm font-semibold text-green-800">Preview lesson</summary><p class="text-sm whitespace-pre-wrap mt-2">' + escapeHtml(m.content || "") + '</p></details><div class="flex flex-wrap gap-2 mt-3">' + (status !== "approved" ? '<button class="btn btn-green !py-1 text-xs" onclick="reviewTextLesson(\'' + doc.id + '\',\'approved\')">Approve & publish</button>' : '') + (status !== "rejected" ? '<button class="btn btn-light !py-1 text-xs" onclick="reviewTextLesson(\'' + doc.id + '\',\'rejected\')">Reject</button>' : '') + '<button class="btn btn-light !py-1 text-xs text-red-600" onclick="deleteTextLesson(\'' + doc.id + '\')">Delete</button></div></article>';
       }).join("");
@@ -90,12 +132,23 @@
   }
   async function reviewTextLesson(id, status) {
     if (!isAdmin() || !["approved", "rejected"].includes(status)) return;
-    try { await db.collection("materials").doc(id).update({status, reviewedAt: serverTimestamp(), reviewedBy: currentUser.uid}); await loadTextLessonQueue(); }
+    try {
+      await db.collection("materials").doc(id).update({status, reviewedAt: serverTimestamp(), reviewedBy: currentUser.uid});
+      const material = await db.collection("materials").doc(id).get();
+      if (Number((material.data() || {}).min_level || 0) > 0) {
+        await db.collection("paid_material_content").doc(id).update({status});
+      }
+      await loadTextLessonQueue();
+    }
     catch (e) { alert(friendlyError(e)); }
   }
   async function deleteTextLesson(id) {
     if (!isAdmin() || !confirm("Delete this text lesson?")) return;
-    try { await db.collection("materials").doc(id).delete(); await loadTextLessonQueue(); }
+    try {
+      await db.collection("materials").doc(id).delete();
+      await db.collection("paid_material_content").doc(id).delete().catch(() => {});
+      await loadTextLessonQueue();
+    }
     catch (e) { alert(friendlyError(e)); }
   }
   async function migrateLegacyMaterials() {
@@ -114,8 +167,8 @@
   function startMemberLessons() {
     if (memberUnsub) memberUnsub();
     if (!currentUser || !userData) return;
-    memberUnsub = db.collection("materials").where("status", "==", "approved").where("min_level", "<=", getUserLevel(userData)).onSnapshot(s => {
-      renderMemberLessons(s.docs.filter(d => (d.data() || {}).is_text_lesson === true));
+    memberUnsub = db.collection("materials").where("status", "==", "approved").where("is_text_lesson", "==", true).onSnapshot(s => {
+      renderMemberLessons(s.docs);
     }, e => { const box = el("textLessonCards"); if (box) box.innerHTML = '<p class="text-sm text-red-600">Could not load lessons: ' + escapeHtml(friendlyError(e)) + '</p>'; });
   }
   function startAdmin() {
@@ -134,10 +187,12 @@
     const boot = () => {
       if (!userData && tries++ < 40) { setTimeout(boot, 250); return; }
       injectMemberPanel();
-      if (isAdmin()) startAdmin(); else startMemberLessons();
+      startMemberLessons();
+      if (isAdmin()) startAdmin();
     };
     setTimeout(boot, 150);
   });
+  window.readTextLesson = readTextLesson;
   window.seedNaijaTextLessons = seedNaijaTextLessons;
   window.loadTextLessonQueue = loadTextLessonQueue;
   window.reviewTextLesson = reviewTextLesson;
