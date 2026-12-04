@@ -1,6 +1,7 @@
 async function syncCourseCatalog(docs){if(!(userData&&userData.is_admin===true))return;const safeFields=["title","description","category","min_level","minLevel","points_cost","pointsCost","completion_points","status","createdAt"];for(let i=0;i<docs.length;i+=400){const batch=db.batch();docs.slice(i,i+400).forEach(doc=>{const m=doc.data()||{},ref=db.collection("material_catalog").doc(doc.id);if(m.status==="approved"&&m.is_text_lesson!==true){const data={};safeFields.forEach(k=>{if(Object.prototype.hasOwnProperty.call(m,k))data[k]=m[k]});batch.set(ref,data,{merge:false});}else batch.delete(ref);});await batch.commit();}const c=document.getElementById("materialsGrid");if(c){const snap=await db.collection("material_catalog").where("status","==","approved").get();renderMaterials(snap.docs);}}
 "use strict";
-// Start the course listener only after the member profile has loaded.\nlet materialsListenerMode=null;
+// Start the course listener only after the member profile has loaded.
+let materialsListenerMode=null;
 function startMaterialsListener(){
   const mode=userData&&userData.is_admin===true?"admin":"member";
   if(materialsListenerMode===mode&&materialsUnsubscribe)return;
@@ -8,7 +9,7 @@ function startMaterialsListener(){
   materialsListenerMode=mode;
   if(mode==="admin"){
     materialsUnsubscribe=db.collection("materials").onSnapshot(s=>{
-      syncCourseCatalog(s.docs).catch(e=>{console.error("Course catalogue sync failed",e);const c=document.getElementById("materialsGrid");if(c)c.innerHTML='<p class="text-sm text-red-600">Courses could not be prepared. Please refresh or contact support.</p>';});
+      syncCourseCatalog(s.docs).catch(e=>{console.error("Course catalogue sync failed",e);const c=document.getElementById("materialsGrid");if(c)c.innerHTML='<p class="text-sm text-red-600">Courses could not be prepared ('+(e&&e.code||e&&e.message||"unknown error")+'). Please refresh or contact support.</p>';});
     },e=>{console.error("Admin course listener failed",e);const c=document.getElementById("materialsGrid");if(c)c.innerHTML='<p class="text-sm text-red-600">Courses could not be loaded. Please refresh.</p>';});
   }else{
     materialsUnsubscribe=db.collection("material_catalog").where("status","==","approved").onSnapshot(s=>renderMaterials(s.docs),e=>{
