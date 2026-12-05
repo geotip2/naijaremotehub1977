@@ -83,3 +83,14 @@ The `functions` block and `/api/*` rewrites in `firebase.json` point to the Fire
 ## Never commit secrets
 
 Do not commit service-account JSON files, `.env` files or the Paystack **secret** key. The Firebase web API key and the Paystack **public** key in `js/core.js` are public identifiers by design. Restrict the Firebase API key to your website domains in Google Cloud Console.
+
+## CPAGrip Earn Hub
+
+- Offer wall: `js/cpagrip.js` (sandboxed iframe). Rewards are credited ONLY by the server function `cpagripPostback` (`cpagrip-functions/index.js`, URL `/api/cpagrip-postback`). Reversed / charged-back conversions take the points back (balance may go negative until earned back).
+- Members convert survey points to wallet naira through `cpagripConvert` (`/api/cpagrip-convert`). Settings document `settings/cpagrip`: `enabled`, `pointsPerUsd` (default 7000), `nairaPerPoint` (default 0.1), `minConvertPoints` (default 1000).
+- Conversions appear in the member's transaction history/receipts as "Survey rewards converted".
+- Deploy: `.github/workflows/deploy-functions.yml` deploys `functions:cpagrip` whenever `cpagrip-functions/**` changes. One-time setup:
+  1. `firebase functions:secrets:set CPAGRIP_POSTBACK_PASSWORD` (same password as in the CPAGrip postback URL).
+  2. Give the service account in `FIREBASE_SERVICE_ACCOUNT` these roles: Cloud Functions Admin, Service Account User, Secret Manager Admin, Artifact Registry Writer, Cloud Build Editor.
+  3. In CPAGrip, postback URL: `https://naijaremotehub.com.ng/api/cpagrip-postback?password=...&tracking_id={tracking_id}&payout={payout}&offer_id={offer_id}&transaction_id={...}&status=...`
+- Rules workflow (`deploy-firestore.yml`) now deploys only rules/indexes; website hosting is deployed by `deploy-hosting.yml`.

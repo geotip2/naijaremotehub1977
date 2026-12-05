@@ -37,6 +37,13 @@
         }
       },
       {
+        "source": "/api/cpagrip-convert",
+        "function": {
+          "functionId": "cpagripConvert",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/app",
         "function": {
           "functionId": "appApi",

@@ -15,6 +15,7 @@ const TX_TYPES = {
   points_shop_purchase: { label: "Points Shop purchase", dir: "out", icon: "🛍️" },
   points_unlock_course: { label: "Course unlocked with points", dir: "out", icon: "🔓" },
   course_completion: { label: "Course completion bonus", dir: "in", icon: "🏆" },
+  survey_conversion: { label: "Survey rewards converted", dir: "in", icon: "🎯" },
   withdrawal_request: { label: "Withdrawal request", dir: "out", icon: "🏦" },
   withdrawal_refund: { label: "Withdrawal refund", dir: "in", icon: "↩️" },
   referral_level1: { label: "Referral commission (Level 1)", dir: "in", icon: "🤝" },
@@ -52,6 +53,7 @@ function txAmountParts(item) {
   const naira = Number(item.amountNaira || 0), pts = Number(item.points || 0), type = item.type;
   if (type === "buy_points") return { main: "−" + money(naira), sub: "+" + rcNum(pts) + " pts", cls: "text-slate-800" };
   if (type === "swap_points_naira") return { main: "+" + money(naira), sub: "−" + rcNum(pts) + " pts", cls: "text-green-700" };
+  if (type === "survey_conversion") return { main: "+" + money(naira), sub: "−" + rcNum(pts) + " survey pts", cls: "text-green-700" };
   const dir = txMeta(item).dir;
   const sign = dir === "in" ? "+" : "−";
   const cls = dir === "in" ? "text-green-700" : "text-slate-800";
@@ -174,6 +176,7 @@ function receiptFromItem(it) {
       case "points_shop_purchase": add("Item", it.title); break;
       case "points_unlock_course": add("Course", it.material_title); break;
       case "course_completion": add("Course", it.material_title); break;
+      case "survey_conversion": add("Survey points converted", Number(it.points || 0).toLocaleString("en-NG")); break;
       default: break;
     }
   }

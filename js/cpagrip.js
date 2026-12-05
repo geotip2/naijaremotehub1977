@@ -2,6 +2,8 @@
 
 // CPAGrip Earn Hub is isolated from the existing points and naira wallets.
 // Only the server-side CPAGrip postback can create survey earnings.
+const cpaState = { points: 0, rate: 0.1, min: 1000 };
+
 async function loadCpaEarnHub() {
   const balanceEl = document.getElementById("cpaSurveyPoints");
   const wallEl = document.getElementById("cpaOfferWall");
@@ -17,7 +19,13 @@ async function loadCpaEarnHub() {
     ]);
     const earnings = earningsSnap.exists ? earningsSnap.data() : {};
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
-    balanceEl.textContent = Number(earnings.availablePoints || 0).toLocaleString("en-NG");
+    cpaState.points = Number(earnings.availablePoints || 0);
+    cpaState.rate = Number(settings.nairaPerPoint || 0.1);
+    cpaState.min = Math.max(1, Number(settings.minConvertPoints || 1000));
+    balanceEl.textContent = cpaState.points.toLocaleString("en-NG");
+    const info = document.getElementById("cpaConvertInfo");
+    if (info) info.textContent = "1 point = ₦" + cpaState.rate + " · minimum " + cpaState.min.toLocaleString("en-NG") + " points" + (cpaState.points < 0 ? " · your balance is negative after a reversed offer" : "") + ".";
+    loadCpaHistory();
     const enabled = settings.enabled !== false;
     if (statusEl) statusEl.textContent = enabled
       ? "Complete eligible CPAGrip offers to earn survey rewards. Rewards are credited after CPAGrip confirms a conversion."
@@ -63,4 +71,72 @@ async function loadCpaEarnHub() {
     wallEl.innerHTML = '<p class="text-sm text-red-600">The Earn Hub could not be loaded. Please refresh.</p>';
     if (statusEl) statusEl.textContent = "Unable to load CPA information.";
   }
+}
+
+
+function cpaAgo(ts) {
+  try { return ts && ts.toDate ? ts.toDate().toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }) : ""; }
+  catch (_) { return ""; }
+}
+
+async function loadCpaHistory() {
+  const box = document.getElementById("cpaHistory");
+  if (!box || !currentUser) return;
+  try {
+    const snap = await db.collection("survey_earnings_ledger").where("uid", "==", currentUser.uid).get();
+    const rows = snap.docs.map(function (d) { return d.data() || {}; });
+    rows.sort(function (a, b) { return (b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0); });
+    if (!rows.length) { box.innerHTML = '<p class="text-sm text-slate-500">No survey earnings yet. Complete an offer above; rewards appear after CPAGrip confirms it.</p>'; return; }
+    box.innerHTML = rows.slice(0, 15).map(function (r) {
+      const conv = r.type === "conversion";
+      const rev = r.status === "reversed";
+      const label = conv ? "Converted to wallet" : (rev ? "Offer reversed" : "Offer completed");
+      const amt = conv ? "−" + Number(r.points || 0).toLocaleString("en-NG") + " pts (+₦" + Number(r.naira || 0).toLocaleString("en-NG") + ")"
+        : (rev ? "−" : "+") + Number(r.points || 0).toLocaleString("en-NG") + " pts";
+      return '<div class="flex justify-between gap-2 border rounded-lg px-3 py-2 text-sm bg-white"><span>' + (conv ? "💰 " : rev ? "↩️ " : "🎯 ") + safeText(label) + '<br><span class="text-xs text-slate-500">' + safeText(cpaAgo(r.createdAt)) + '</span></span><b class="' + (rev ? "text-red-600" : "text-green-700") + ' text-right">' + safeText(amt) + '</b></div>';
+    }).join("");
+  } catch (e) {
+    box.innerHTML = '<p class="text-sm text-slate-500">History is unavailable right now.</p>';
+  }
+}
+
+function cpaConvertAll() {
+  const el = document.getElementById("cpaConvertAmount");
+  if (el) el.value = Math.max(0, Math.floor(cpaState.points));
+}
+
+async function convertSurveyPoints() {
+  const msg = "cpaConvertMsg", btn = document.getElementById("cpaConvertBtn");
+  const el = document.getElementById("cpaConvertAmount");
+  const pts = Math.floor(Number(el && el.value));
+  if (!currentUser) return;
+  if (!pts || pts < 1) return showNotice(msg, "Enter the number of points to convert.");
+  if (pts < cpaState.min) return showNotice(msg, "Minimum conversion is " + cpaState.min.toLocaleString("en-NG") + " points.");
+  if (pts > cpaState.points) return showNotice(msg, "You only have " + Math.max(0, cpaState.points).toLocaleString("en-NG") + " survey points.");
+  const naira = Math.floor(pts * cpaState.rate * 100) / 100;
+  if (!confirm("Convert " + pts.toLocaleString("en-NG") + " survey points to ₦" + naira.toLocaleString("en-NG") + " in your wallet?")) return;
+  if (btn) btn.disabled = true;
+  try {
+    const token = await currentUser.getIdToken();
+    const res = await fetch("/api/cpagrip-convert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ points: pts })
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.ok) {
+      const e = String(data.error || "");
+      const text = e === "INSUFFICIENT_POINTS" ? "Not enough survey points."
+        : e.indexOf("BELOW_MINIMUM") === 0 ? "Below the minimum conversion."
+        : e === "CPA_DISABLED" ? "The Earn Hub is temporarily unavailable."
+        : "Conversion failed. Please try again.";
+      return showNotice(msg, text);
+    }
+    showNotice(msg, "✅ ₦" + Number(data.naira).toLocaleString("en-NG") + " added to your wallet.", "success");
+    if (el) el.value = "";
+    try { const s = await db.collection("users").doc(currentUser.uid).get(); if (s.exists) { userData = s.data(); renderDashboard(); } } catch (_) {}
+    loadCpaEarnHub();
+  } catch (e) {
+    showNotice(msg, "Network error. Please try again.");
+  } finally { if (btn) btn.disabled = false; }
 }
