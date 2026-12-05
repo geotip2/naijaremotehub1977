@@ -6,7 +6,7 @@
     GET/POST /cpagrip-postback   CPAGrip server-to-server postback (credits survey points)
     POST     /cpagrip-convert    Member converts survey points to wallet naira (needs Firebase login token)
   Worker settings (Cloudflare dashboard -> Worker -> Settings -> Variables and Secrets)
-    SERVICE_ACCOUNT            (Secret) full JSON key of the Firebase service account
+    SERVICE_ACCOUNT            (Secret) full JSON key of the Firebase service account (any secret name works if it holds that JSON)
     CPAGRIP_POSTBACK_PASSWORD  (Secret) password also used inside the CPAGrip postback URL
 */
 const PROJECT = "naijaremotehub-6f584";
@@ -76,10 +76,23 @@ function merge(p, obj, transforms, mustExist) {
 function rid() { return [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
 
 /* ---------- Google auth for the service account ---------- */
+/* Finds the service account key whatever you named the secret (JSON text or base64 of it). */
+function findServiceAccount(env) {
+  const names = ["SERVICE_ACCOUNT", "FIREBASE_SERVICE_ACCOUNT", "GOOGLE_SERVICE_ACCOUNT", "SERVICE_ACCOUNT_JSON", "FIREBASE_SERVICE_ACCOUNT_JSON"];
+  const all = names.concat(Object.keys(env).filter((k) => names.indexOf(k) === -1));
+  for (const k of all) {
+    const v = env[k];
+    if (typeof v !== "string" || v.length < 50) continue;
+    for (const raw of [v, (() => { try { return atob(v); } catch (_) { return ""; } })()]) {
+      try { const o = JSON.parse(raw); if (o && o.private_key && o.client_email) return o; } catch (_) {}
+    }
+  }
+  throw new Error("SERVICE_ACCOUNT_NOT_FOUND");
+}
 let tokenCache = { value: "", exp: 0 };
 async function accessToken(env) {
   if (tokenCache.value && Date.now() < tokenCache.exp - 60000) return tokenCache.value;
-  const sa = JSON.parse(env.SERVICE_ACCOUNT);
+  const sa = findServiceAccount(env);
   const t = Math.floor(Date.now() / 1000);
   const head = b64urlJson({ alg: "RS256", typ: "JWT" });
   const claim = b64urlJson({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: t, exp: t + 3600 });
