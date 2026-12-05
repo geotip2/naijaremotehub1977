@@ -18,37 +18,46 @@ async function loadCpaEarnHub() {
     const earnings = earningsSnap.exists ? earningsSnap.data() : {};
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
     balanceEl.textContent = Number(earnings.availablePoints || 0).toLocaleString("en-NG");
-    const rate = Number(settings.pointsPerUsd || 7000);
     const enabled = settings.enabled !== false;
     if (statusEl) statusEl.textContent = enabled
-      ? "Earn points by completing eligible CPAGrip offers. Rewards are credited after CPAGrip confirms a conversion."
+      ? "Complete eligible CPAGrip offers to earn survey rewards. Rewards are credited after CPAGrip confirms a conversion."
       : "The Earn Hub is temporarily unavailable.";
 
-    const wallUrl = String(settings.wallUrl || "").trim();
     if (!enabled) {
       wallEl.innerHTML = '<div class="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm">The offer wall is temporarily unavailable. Please check again later.</div>';
       return;
     }
-    if (!wallUrl) {
-      wallEl.innerHTML = '<div class="rounded-xl bg-blue-50 border border-blue-200 p-4 text-sm">The CPAGrip offer wall is being connected. Please check back shortly.</div>';
-      return;
-    }
-    let url;
-    try { url = new URL(wallUrl); } catch (_) { throw new Error("The CPAGrip offer wall URL is invalid."); }
-    if (url.protocol !== "https:" || !(url.hostname === "cpagrip.com" || url.hostname.endsWith(".cpagrip.com"))) {
-      throw new Error("The offer wall URL must be an official HTTPS CPAGrip URL.");
-    }
-    url.searchParams.set("tracking_id", currentUser.uid);
-    wallEl.innerHTML = "";
+
+    // This is the exact JavaScript embed supplied for the saved CPAGrip wall.
+    // Keep it in a sandboxed frame so the provider's anti-adblock fallback
+    // cannot navigate the main NaijaRemoteHub page.
+    const scriptUrl = new URL("https://trianglerockers.com/script_include.php");
+    scriptUrl.searchParams.set("id", "1923363");
+    scriptUrl.searchParams.set("tracking_id", currentUser.uid);
+
     const frame = document.createElement("iframe");
-    frame.src = url.toString();
     frame.title = "CPAGrip Offer Wall";
     frame.loading = "lazy";
     frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox");
     frame.className = "w-full rounded-xl border bg-white";
     frame.style.minHeight = "720px";
-    frame.setAttribute("allow", "clipboard-read; clipboard-write");
-    wallEl.appendChild(frame);
+    frame.style.width = "100%";
+    frame.srcdoc = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;min-height:100%;font-family:system-ui,sans-serif}body{padding:8px;box-sizing:border-box}</style>
+</head>
+<body>
+<script>var lck = false;<\/script>
+<script src="${scriptUrl.toString()}"><\/script>
+<script>if(!lck){document.body.innerHTML='<p style="padding:12px;color:#475569">The offer wall could not load. Please check your browser settings and try again.</p>'; }<\/script>
+<noscript>Please enable JavaScript to access this page.</noscript>
+</body>
+</html>`;
+    wallEl.replaceChildren(frame);
   } catch (error) {
     console.error("CPAGrip Earn Hub load failed:", error);
     wallEl.innerHTML = '<p class="text-sm text-red-600">The Earn Hub could not be loaded. Please refresh.</p>';
