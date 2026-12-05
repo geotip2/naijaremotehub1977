@@ -140,3 +140,43 @@ async function convertSurveyPoints() {
     showNotice(msg, "Network error. Please try again.");
   } finally { if (btn) btn.disabled = false; }
 }
+
+/* ---------- Admin: Earn Hub settings ---------- */
+async function loadEarnHubSettings() {
+  if (!(userData && userData.is_admin === true)) return;
+  const set = function (id, v) { const el = document.getElementById(id); if (el) el.value = v; };
+  try {
+    const snap = await db.collection("settings").doc("cpagrip").get();
+    const c = snap.exists ? snap.data() : {};
+    const en = document.getElementById("ehEnabled"); if (en) en.checked = c.enabled !== false;
+    set("ehPointsPerUsd", c.pointsPerUsd || 7000);
+    set("ehNairaPerPoint", c.nairaPerPoint || 0.1);
+    set("ehMinConvert", c.minConvertPoints || 1000);
+  } catch (e) { showNotice("ehMsg", "Could not load settings."); }
+  set("ehPostbackUrl", location.origin + "/api/cpagrip-postback?password=YOUR_PASSWORD&tracking_id={tracking_id}&payout={payout}&offer_id={offer_id}&transaction_id={transaction_id}&status={status}");
+}
+
+async function saveEarnHubSettings() {
+  if (!(userData && userData.is_admin === true)) return;
+  const n = function (id) { return Number(document.getElementById(id).value); };
+  const data = {
+    enabled: document.getElementById("ehEnabled").checked,
+    pointsPerUsd: n("ehPointsPerUsd"), nairaPerPoint: n("ehNairaPerPoint"), minConvertPoints: n("ehMinConvert")
+  };
+  if (!(data.pointsPerUsd > 0 && data.pointsPerUsd <= 1000000)) return showNotice("ehMsg", "Points per USD must be between 1 and 1,000,000.");
+  if (!(data.nairaPerPoint > 0 && data.nairaPerPoint <= 100)) return showNotice("ehMsg", "Naira per point must be above 0 and at most 100.");
+  if (!(data.minConvertPoints >= 1)) return showNotice("ehMsg", "Minimum must be at least 1.");
+  try {
+    await db.collection("settings").doc("cpagrip").set(data, { merge: true });
+    logAudit("earnhub_settings", "Earn Hub " + (data.enabled ? "on" : "off") + ", " + data.pointsPerUsd + " pts/USD, ₦" + data.nairaPerPoint + "/pt, min " + data.minConvertPoints, data);
+    showNotice("ehMsg", "✅ Saved.", "success");
+  } catch (e) { showNotice("ehMsg", friendlyError(e)); }
+}
+
+function copyEarnHubUrl() {
+  const el = document.getElementById("ehPostbackUrl");
+  if (!el) return;
+  el.select();
+  try { navigator.clipboard.writeText(el.value); } catch (_) { document.execCommand("copy"); }
+  showNotice("ehMsg", "Copied. Replace YOUR_PASSWORD before pasting into CPAGrip.", "success");
+}

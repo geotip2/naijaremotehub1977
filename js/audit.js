@@ -27,6 +27,7 @@ const AUDIT_ACTIONS = {
   job_deleted: { label: "Job deleted", group: "settings", icon: "🗑️" },
   testimonial_review: { label: "Member story reviewed", group: "tasks", icon: "⭐" },
   support_reply: { label: "Support ticket answered", group: "tasks", icon: "💬" },
+  earnhub_settings: { label: "Earn Hub settings changed", group: "settings", icon: "🎯" },
   daily_rewards: { label: "Daily rewards changed", group: "settings", icon: "🎁" }
 };
 const auditView = { docs: [], group: "all", limit: 50, failed: false, loading: false };
