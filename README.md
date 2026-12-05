@@ -101,3 +101,6 @@ Firebase Cloud Functions need the Blaze plan. On the free Spark plan use `cloudf
 2. Worker -> Settings -> Variables and Secrets -> add two **Secrets**: `SERVICE_ACCOUNT` (the full JSON key, same one stored in the GitHub secret) and `CPAGRIP_POSTBACK_PASSWORD` (a long random password).
 3. Admin -> Earn Hub: paste the worker address (`https://naijaremotehub-earn.<account>.workers.dev`) in "Earn Hub API address", Save, then copy the postback URL into CPAGrip and replace `YOUR_PASSWORD`.
 The service account needs only the "Cloud Datastore User" role (Firebase Admin SDK accounts already have it).
+
+#### Adding the Earn Hub to an existing Cloudflare Worker
+Paste `cloudflare-worker/earnhub-snippet.js` at the bottom of the existing Worker and add `const earn = await handleEarnHub(request, env); if (earn) return earn;` at the top of its `fetch`. Only paths ending in `/cpagrip-postback` and `/cpagrip-convert` are handled; everything else is untouched. Add the secret `CPAGRIP_POSTBACK_PASSWORD`; the Firebase service account secret is found automatically. Leave "Earn Hub API address" empty in Admin so the site uses `/api/...` on its own domain.

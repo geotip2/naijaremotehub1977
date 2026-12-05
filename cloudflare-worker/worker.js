@@ -242,19 +242,25 @@ async function convert(req, env) {
   return json(out, 200, req);
 }
 
+/* Returns a Response for Earn Hub paths, or null for any other path (so another Worker can carry on). */
+async function handleEarnHub(req, env) {
+  const p = new URL(req.url).pathname.replace(/\/+$/, "");
+  const isPb = p.endsWith("/cpagrip-postback"), isCv = p.endsWith("/cpagrip-convert");
+  if (!isPb && !isCv) return null;
+  try {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
+    if (isPb && (req.method === "GET" || req.method === "POST")) return await postback(req, env);
+    if (isCv && req.method === "POST") return await convert(req, env);
+    return text("METHOD_NOT_ALLOWED", 405);
+  } catch (e) {
+    if (e instanceof Fail) return isCv ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
+    console.log("Earn Hub error", e && e.message, JSON.stringify(e && e.detail || ""));
+    return isCv ? json({ ok: false, error: "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
+  }
+}
+
 export default {
   async fetch(req, env) {
-    const p = new URL(req.url).pathname.replace(/\/+$/, "");
-    try {
-      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
-      if (p.endsWith("/cpagrip-postback") && (req.method === "GET" || req.method === "POST")) return await postback(req, env);
-      if (p.endsWith("/cpagrip-convert") && req.method === "POST") return await convert(req, env);
-      if (p === "" || p === "/") return text("NaijaRemoteHub Earn Hub API");
-      return text("NOT_FOUND", 404);
-    } catch (e) {
-      if (e instanceof Fail) return p.endsWith("convert") ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
-      console.log("Earn Hub error", e && e.message, JSON.stringify(e && e.detail || ""));
-      return p.endsWith("convert") ? json({ ok: false, error: "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
-    }
+    return (await handleEarnHub(req, env)) || text("NaijaRemoteHub Earn Hub API");
   }
 };
