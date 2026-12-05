@@ -35,6 +35,15 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
+      # Creates/updates the Firebase secret from the GitHub secret CPAGRIP_POSTBACK_PASSWORD,
+      # so no command line is needed. Skipped if the GitHub secret is empty.
+      - name: Save postback password as Firebase secret
+        env:
+          CPAGRIP_PW: ${{ secrets.CPAGRIP_POSTBACK_PASSWORD }}
+        run: |
+          if [ -z "$CPAGRIP_PW" ]; then echo "GitHub secret CPAGRIP_POSTBACK_PASSWORD is empty; skipping"; exit 0; fi
+          printf '%s' "$CPAGRIP_PW" | npx --yes firebase-tools@13 functions:secrets:set CPAGRIP_POSTBACK_PASSWORD --data-file - --project naijaremotehub-6f584 --non-interactive --force
+
       # Needs the secret CPAGRIP_POSTBACK_PASSWORD to exist (see README) and the service
       # account roles: Cloud Functions Admin, Service Account User, Secret Manager Admin,
       # Artifact Registry Writer, Cloud Build Editor.
