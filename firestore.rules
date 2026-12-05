@@ -171,5 +171,24 @@ service cloud.firestore {
       allow create: if isAdmin() && request.resource.data.actorUid == request.auth.uid;
       allow update, delete: if false;
     }
+
+    // ---------- CPAGrip survey rewards (server-managed; separate from normal points/wallet) ----------
+    match /cpa_conversions/{conversionId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    match /survey_earnings/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow create, update, delete: if false;
+    }
+    match /survey_earnings_ledger/{conversionId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+    match /cpa_withdrawals/{withdrawalId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
   }
 }
