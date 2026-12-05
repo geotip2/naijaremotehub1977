@@ -22,7 +22,9 @@ const TX_TYPES = {
   referral_level2: { label: "Referral commission (Level 2)", dir: "in", icon: "🤝" },
   admin_manual_naira: { label: "Bonus / manual credit", dir: "in", icon: "🎁" },
   transfer_naira_sent: { label: "Naira sent", dir: "out", icon: "📤" },
+  transfer_naira_received: { label: "Naira received", dir: "in", icon: "📥" },
   transfer_points_sent: { label: "Points sent", dir: "out", icon: "📤" },
+  transfer_points_received: { label: "Points received", dir: "in", icon: "📥" },
   swap_points_naira: { label: "Points swapped to naira", dir: "swap", icon: "🔁" }
 };
 
@@ -169,6 +171,12 @@ function receiptFromItem(it) {
         const fee = Number(it.fee || 0);
         add("Transfer fee", isPts ? rcNum(fee) + " pts" : money(fee));
         add("Recipient received", isPts ? rcNum(it.net) + " pts" : money(it.net));
+        break;
+      }
+      case "transfer_naira_received": case "transfer_points_received": {
+        const isPts = it.type === "transfer_points_received";
+        add("Sender", [it.fromName, rcMaskEmail(it.fromEmail)].filter(Boolean).join(" · "));
+        add("Amount received", isPts ? rcNum(it.points) + " pts" : money(it.amountNaira));
         break;
       }
       case "swap_points_naira": add("Points swapped", rcNum(it.points) + " pts"); add("Naira received", money(it.amountNaira)); break;
