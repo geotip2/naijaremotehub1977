@@ -4,6 +4,11 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs20"
+    },
+    {
+      "source": "cpagrip-functions",
+      "codebase": "cpagrip",
+      "runtime": "nodejs20"
     }
   ],
   "hosting": {
@@ -20,9 +25,17 @@
       "README.md",
       "set-admin.js",
       "firestore.rules",
-      "firestore.indexes.json"
+      "firestore.indexes.json",
+      "cpagrip-functions/**"
     ],
     "rewrites": [
+      {
+        "source": "/api/cpagrip-postback",
+        "function": {
+          "functionId": "cpagripPostback",
+          "region": "us-central1"
+        }
+      },
       {
         "source": "/api/app",
         "function": {
