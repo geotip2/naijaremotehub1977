@@ -1,6 +1,27 @@
 # NaijaRemoteHub
 
-Learn. Earn. Grow. A Nigerian remote-skills and referral platform: member dashboard, wallet, points, tasks, shop, blog and admin panel. Hosted on Firebase Hosting, using Firebase Authentication, Cloud Firestore and Paystack Inline.
+Learn. Earn. Grow. A Nigerian remote-skills and referral platform: learning library with progress and certificates, remote job board, two-level referrals, tasks and points, points shop, CPAGrip survey Earn Hub, wallet with saved bank accounts and withdrawals, support tickets, member stories, blog, and a full admin panel with analytics and audit log. Hosted on Firebase Hosting, using Firebase Authentication, Cloud Firestore and Paystack Inline.
+
+## Features
+
+**Members (dashboard sidebar)**
+- Overview: wallet and points balances, daily check-in with streak, notifications.
+- Profile: details, badges, streaks, membership benefits, member stories (testimonials, reviewed by admin).
+- Leaderboard: top referrers.
+- Membership: one-time plans (levels 1-5) paid with Paystack, payment history, receipts.
+- Wallet: fund, swap points and naira, send to members, withdraw (min ₦5,000) to your saved bank accounts (up to 5), withdrawal tracker, printable receipts.
+- Courses: text learning library with progress, completion rewards and certificates; free and paid levels.
+- Points Shop: spend points on downloads (10 items per page).
+- Tasks: complete tasks for points (10 per page).
+- Earn Hub: CPAGrip survey offer wall, survey-points history and conversion to wallet naira.
+- Referrals: share links, Level 1 / Level 2 network, commission earnings.
+- Jobs: search, save and apply to remote jobs (10 per page).
+- Support: tickets with admin replies.
+
+**Admin panel**
+Overview and stats, Users (levels, give/burn points, pay naira), Plans, Payments (verify/reject, filters, search), Withdrawals (approve with reference / reject with reason), Tasks and submissions, Shop, Jobs (post, delete, one-click starter jobs), Courses/ebooks, Blog and site pages, Announcements, Member stories, Support inbox, Analytics (charts, CSV), Earn Hub settings (rates, minimum, postback URL), Mass transfers, Points supply and exchange rate, Audit Log (every admin action, searchable, CSV).
+
+**Public site**: home page, announcements, top referrers, blog, legal pages (terms, privacy, refund, earnings disclaimer), contact, installable web app (PWA), share preview image.
 
 ## Project structure
 
@@ -29,6 +50,11 @@ js/analytics.js         Admin analytics: members, revenue, commissions, withdraw
 js/pager.js             Shared paging (10 per page) and Read more toggles for tasks, shop and jobs
 js/jobs.js              Job board: admin posts jobs, members search, save and apply
 js/profile.js           Member profile, streaks, badges, membership benefits, member stories (testimonials)
+js/cpagrip.js           Earn Hub: offer wall, survey points, history, convert to naira; admin Earn Hub settings
+js/ebook-library.js     Text learning library (lessons) for the Courses tab
+cloudflare-worker/      Earn Hub postback + convert API for Cloudflare Workers (free; worker.js or earnhub-snippet.js)
+cpagrip-functions/      Same API as Firebase Cloud Functions (needs Blaze plan; optional)
+.github/workflows/      deploy-firestore.yml (rules), deploy-hosting.yml (website), deploy-functions.yml (manual)
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
 js/pages.js             Small script used by the legal / contact pages
@@ -70,13 +96,11 @@ One-time setup:
 Notes about the rules:
 - The app moves balances and points between members from the browser (transfers, referral commissions, points rewards), so any signed-in member can update user documents. The rules do stop anyone except an admin from changing `is_admin` / `isAdmin` / `admin` / `role`. To make money fields tamper-proof, move those operations into Cloud Functions and then tighten `users` update.
 - Any signed-in member can read the `users` and `transactions` collections (needed by the leaderboard, referral network and commission checks). Move these to a function if you want them private.
-- Collections covered: users, membership_plans, announcements, site_pages, blog_posts, settings, materials, tasks, shop_items, pointSupply, task_submissions, notifications, withdrawals, payment_requests, transactions, shop_purchases, material_unlocks, testimonials, jobs, support_tickets, audit_logs. Everything else is denied. If you add a feature that uses a new collection, add it here.
+- Collections covered: users, membership_plans, announcements, site_pages, blog_posts, settings, materials, tasks, shop_items, pointSupply, task_submissions, notifications, withdrawals, payment_requests, transactions, shop_purchases, material_unlocks, testimonials, jobs, support_tickets, audit_logs, material_catalog, paid_material_content, cpa_conversions, survey_earnings, survey_earnings_ledger, cpa_withdrawals (the last four are written only by the Earn Hub API, never by browsers). Everything else is denied. If you add a feature that uses a new collection, add it here.
 
 ## Deploy
 
-1. Install Node.js 20+ and the Firebase CLI: `npm install -g firebase-tools`, then `firebase login`.
-2. In the project folder run `firebase use naijaremotehub-6f584`.
-3. Publish the website: `firebase deploy --only hosting`.
+Pushing to `main` deploys automatically: website changes run `deploy-hosting.yml`, rules/indexes run `deploy-firestore.yml` (both use the `FIREBASE_SERVICE_ACCOUNT` GitHub secret). Manual option: install the Firebase CLI, run `firebase use naijaremotehub-6f584`, then `firebase deploy --only hosting`.
 
 The `functions` block and `/api/*` rewrites in `firebase.json` point to the Firebase backend that is already running in the project. This repository does not contain a `functions/` folder, so deploy the website with `--only hosting` and leave the backend and Firestore rules to the place you manage them from.
 
