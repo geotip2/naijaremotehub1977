@@ -2,12 +2,9 @@ name: Deploy CPAGrip Functions
 
 # Deploys the cpagrip-functions codebase (postback + convert).
 # Kept separate so a failure here never blocks rules or website deploys.
+# MANUAL ONLY. Cloud Functions need the Firebase Blaze plan (card). On the free Spark plan use the
+# Cloudflare Worker in cloudflare-worker/ instead (see README).
 on:
-  push:
-    branches: [main]
-    paths:
-      - "cpagrip-functions/**"
-      - ".github/workflows/deploy-functions.yml"
   workflow_dispatch:
 
 permissions:

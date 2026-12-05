@@ -2,7 +2,7 @@
 
 // CPAGrip Earn Hub is isolated from the existing points and naira wallets.
 // Only the server-side CPAGrip postback can create survey earnings.
-const cpaState = { points: 0, rate: 0.1, min: 1000 };
+const cpaState = { points: 0, rate: 0.1, min: 1000, api: "/api" };
 
 async function loadCpaEarnHub() {
   const balanceEl = document.getElementById("cpaSurveyPoints");
@@ -22,6 +22,7 @@ async function loadCpaEarnHub() {
     cpaState.points = Number(earnings.availablePoints || 0);
     cpaState.rate = Number(settings.nairaPerPoint || 0.1);
     cpaState.min = Math.max(1, Number(settings.minConvertPoints || 1000));
+    cpaState.api = String(settings.apiBase || "/api").replace(/\/+$/, "");
     balanceEl.textContent = cpaState.points.toLocaleString("en-NG");
     const info = document.getElementById("cpaConvertInfo");
     if (info) info.textContent = "1 point = ₦" + cpaState.rate + " · minimum " + cpaState.min.toLocaleString("en-NG") + " points" + (cpaState.points < 0 ? " · your balance is negative after a reversed offer" : "") + ".";
@@ -118,7 +119,7 @@ async function convertSurveyPoints() {
   if (btn) btn.disabled = true;
   try {
     const token = await currentUser.getIdToken();
-    const res = await fetch("/api/cpagrip-convert", {
+    const res = await fetch(cpaState.api + "/cpagrip-convert", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify({ points: pts })
@@ -152,8 +153,16 @@ async function loadEarnHubSettings() {
     set("ehPointsPerUsd", c.pointsPerUsd || 7000);
     set("ehNairaPerPoint", c.nairaPerPoint || 0.1);
     set("ehMinConvert", c.minConvertPoints || 1000);
+    set("ehApiBase", c.apiBase || "");
   } catch (e) { showNotice("ehMsg", "Could not load settings."); }
-  set("ehPostbackUrl", location.origin + "/api/cpagrip-postback?password=YOUR_PASSWORD&tracking_id={tracking_id}&payout={payout}&offer_id={offer_id}&transaction_id={transaction_id}&status={status}");
+  ehRefreshUrl();
+}
+
+function ehRefreshUrl() {
+  const el = document.getElementById("ehApiBase");
+  const base = ((el && el.value.trim()) || (location.origin + "/api")).replace(/\/+$/, "");
+  const out = document.getElementById("ehPostbackUrl");
+  if (out) out.value = base + "/cpagrip-postback?password=YOUR_PASSWORD&tracking_id={tracking_id}&payout={payout}&offer_id={offer_id}&transaction_id={transaction_id}&status={status}";
 }
 
 async function saveEarnHubSettings() {
@@ -161,8 +170,10 @@ async function saveEarnHubSettings() {
   const n = function (id) { return Number(document.getElementById(id).value); };
   const data = {
     enabled: document.getElementById("ehEnabled").checked,
-    pointsPerUsd: n("ehPointsPerUsd"), nairaPerPoint: n("ehNairaPerPoint"), minConvertPoints: n("ehMinConvert")
+    pointsPerUsd: n("ehPointsPerUsd"), nairaPerPoint: n("ehNairaPerPoint"), minConvertPoints: n("ehMinConvert"),
+    apiBase: document.getElementById("ehApiBase").value.trim().replace(/\/+$/, "")
   };
+  if (data.apiBase && !/^https:\/\/[^\s]+$/.test(data.apiBase)) return showNotice("ehMsg", "API address must start with https://");
   if (!(data.pointsPerUsd > 0 && data.pointsPerUsd <= 1000000)) return showNotice("ehMsg", "Points per USD must be between 1 and 1,000,000.");
   if (!(data.nairaPerPoint > 0 && data.nairaPerPoint <= 100)) return showNotice("ehMsg", "Naira per point must be above 0 and at most 100.");
   if (!(data.minConvertPoints >= 1)) return showNotice("ehMsg", "Minimum must be at least 1.");

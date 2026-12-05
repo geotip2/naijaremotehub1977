@@ -94,3 +94,10 @@ Do not commit service-account JSON files, `.env` files or the Paystack **secret*
   2. Give the service account in `FIREBASE_SERVICE_ACCOUNT` these roles: Cloud Functions Admin, Service Account User, Secret Manager Admin, Artifact Registry Writer, Cloud Build Editor.
   3. In CPAGrip, postback URL: `https://naijaremotehub.com.ng/api/cpagrip-postback?password=...&tracking_id={tracking_id}&payout={payout}&offer_id={offer_id}&transaction_id={...}&status=...`
 - Rules workflow (`deploy-firestore.yml`) now deploys only rules/indexes; website hosting is deployed by `deploy-hosting.yml`.
+
+### Free option (no card): Cloudflare Worker
+Firebase Cloud Functions need the Blaze plan. On the free Spark plan use `cloudflare-worker/worker.js` instead (Cloudflare Workers free plan, 100,000 requests/day, no card). It does exactly the same as `cpagrip-functions` (postback, reversals, convert) through the Firestore REST API.
+1. Cloudflare dashboard -> Workers & Pages -> Create -> Create Worker -> name it e.g. `naijaremotehub-earn` -> Deploy -> Edit code -> replace everything with `cloudflare-worker/worker.js` -> Deploy.
+2. Worker -> Settings -> Variables and Secrets -> add two **Secrets**: `SERVICE_ACCOUNT` (the full JSON key, same one stored in the GitHub secret) and `CPAGRIP_POSTBACK_PASSWORD` (a long random password).
+3. Admin -> Earn Hub: paste the worker address (`https://naijaremotehub-earn.<account>.workers.dev`) in "Earn Hub API address", Save, then copy the postback URL into CPAGrip and replace `YOUR_PASSWORD`.
+The service account needs only the "Cloud Datastore User" role (Firebase Admin SDK accounts already have it).
