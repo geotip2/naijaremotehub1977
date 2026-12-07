@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Inspect Cloudflare zone and recent security events (read-only)
         env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_DEVELOPER_API }}
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_DEVELOPER_API || secrets.CLOUDFLARE_DEVEOPER_API }}
           CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNTID }}
         shell: bash
         run: |
