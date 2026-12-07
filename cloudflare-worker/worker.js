@@ -400,7 +400,7 @@ async function sabiAction(req, env) {
       if (target === "jobs") {
         if (Object.prototype.hasOwnProperty.call(patch, "apply_to")) {
           const v = sabiActionText(patch.apply_to, 300);
-          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v) && !/^https:\\/\\//i.test(v)) throw new Fail("INVALID_APPLICATION_LINK", 400);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !/^https:\/\//i.test(v)) throw new Fail("INVALID_APPLICATION_LINK", 400);
           patch.apply_to = v;
         }
         if (Object.prototype.hasOwnProperty.call(patch, "min_level")) patch.min_level = Math.max(0, Math.min(1, Number(patch.min_level) || 0));
