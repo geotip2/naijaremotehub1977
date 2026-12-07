@@ -458,7 +458,7 @@ async function handleEarnHub(req, env) {
     const wantsJson = isCv || isSb || isSa;
     if (e instanceof Fail) return wantsJson ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
     console.log("Earn Hub/Sabi error", e && e.message, JSON.stringify(e && e.detail || ""));
-    return wantsJson ? json({ ok: false, error: isSb ? "SABI_FAILED" : "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
+    return wantsJson ? json({ ok: false, error: isSb ? "SABI_FAILED" : isSa ? "SABI_ACTION_FAILED" : "CONVERT_FAILED", detail: String(e && e.message || "UNKNOWN_ERROR").slice(0, 180) }, 500, req) : text("POSTBACK_FAILED", 500);
   }
 }
 
