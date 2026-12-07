@@ -79,7 +79,7 @@ async function sabiConfirmAction() {
       body: JSON.stringify({ action: sabiState.pendingAction })
     });
     const data = await res.json().catch(function () { return {}; });
-    if (!res.ok || !data.ok) throw new Error(data.error || "ACTION_FAILED");
+    if (!res.ok || !data.ok) { const detail = data.detail ? " — " + String(data.detail).slice(0, 180) : ""; throw new Error(String(data.error || "ACTION_FAILED") + " (HTTP " + res.status + ")" + detail); }
     sabiState.pendingAction = null;
     sabiState.msgs.push({ role: "assistant", content: "✅ " + (data.message || "The action was completed.") });
   } catch (e) {
