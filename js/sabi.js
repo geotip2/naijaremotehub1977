@@ -5,7 +5,7 @@
   The Worker decides from the Firebase login who is admin. Settings: settings/sabi { enabled }.
   API address: settings/cpagrip.apiBase (empty = this website's /api).
 */
-const sabiState = { open: false, busy: false, msgs: [], enabled: true, api: "/api", loadedCfg: false };
+const sabiState = { open: false, busy: false, msgs: [], pendingAction: null, enabled: true, api: "/api", loadedCfg: false };
 const SABI_USER_TIPS = ["How do I withdraw my money?", "How do referrals pay me?", "Give me tips to get my first remote client", "Help me write a short proposal"];
 const SABI_ADMIN_TIPS = ["Draft an announcement for new members", "Write a polite reply to a late-payment ticket", "What should I check before approving a withdrawal?", "Suggest 5 tasks members can do for points"];
 
@@ -64,12 +64,39 @@ function sabiClear() { sabiState.msgs = []; sbSave(); sbRender(); }
 function sbSave() { try { sessionStorage.setItem("sabi_chat_" + (currentUser ? currentUser.uid : ""), JSON.stringify(sabiState.msgs.slice(-20))); } catch (_) {} }
 function sbRestore() { try { const r = sessionStorage.getItem("sabi_chat_" + (currentUser ? currentUser.uid : "")); if (r) sabiState.msgs = JSON.parse(r) || []; } catch (_) {} }
 
+function sabiActionTitle(a) {
+  return ({ create_announcement: "Publish announcement", create_material: "Submit learning material for approval", create_job: "Publish remote job" })[a && a.type] || "Admin action";
+}
+function sabiCancelAction() { sabiState.pendingAction = null; sbRender(); }
+async function sabiConfirmAction() {
+  if (!sabiState.pendingAction || sabiState.busy || !currentUser || !sbIsAdmin()) return;
+  sabiState.busy = true; sbRender();
+  try {
+    const token = await currentUser.getIdToken();
+    const res = await fetch(sabiState.api + "/sabi-action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ action: sabiState.pendingAction })
+    });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.ok) throw new Error(data.error || "ACTION_FAILED");
+    sabiState.pendingAction = null;
+    sabiState.msgs.push({ role: "assistant", content: "✅ " + (data.message || "The action was completed.") });
+  } catch (e) {
+    sabiState.msgs.push({ role: "assistant", content: "I couldn't complete that action: " + String(e.message || "Please try again.") });
+  }
+  sabiState.busy = false; sbSave(); sbRender();
+}
+
 function sbRender() {
   const log = document.getElementById("sabiLog"), tips = document.getElementById("sabiTips");
   if (!log) return;
   const name = (userData && userData.full_name ? String(userData.full_name).split(/\s+/)[0] : "") || "there";
   let html = '<div class="sabi-msg bot">Hi ' + safeText(name) + '! I\'m <b>Sabi</b> 👋 ' + (sbIsAdmin() ? "I can help you run the site: draft announcements, job posts and support replies, or explain the admin menus." : "Ask me how the site works, about courses and referrals, or for remote-work tips.") + '</div>';
   sabiState.msgs.forEach(function (m) { html += '<div class="sabi-msg ' + (m.role === "user" ? "me" : "bot") + '">' + sbEsc(m.content) + '</div>'; });
+  if (sabiState.pendingAction) {
+    html += '<div class="sabi-msg bot" style="border:2px solid #16a34a"><b>Review before I proceed</b><p class="text-sm mt-1">' + safeText(sabiActionTitle(sabiState.pendingAction)) + '</p><pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px;margin-top:8px">' + safeText(JSON.stringify(sabiState.pendingAction.payload || {}, null, 2)) + '</pre><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn btn-green !py-2" onclick="sabiConfirmAction()" ' + (sabiState.busy ? "disabled" : "") + '>Confirm</button><button type="button" class="btn btn-light !py-2" onclick="sabiCancelAction()">Cancel</button></div></div>';
+  }
   if (sabiState.busy) html += '<div class="sabi-msg bot sabi-typing">Sabi is thinking…</div>';
   log.innerHTML = html;
   log.scrollTop = log.scrollHeight;
@@ -97,6 +124,7 @@ async function sabiSend(ev) {
   const text = (input.value || "").trim().slice(0, 800);
   if (!text) return false;
   input.value = "";
+  sabiState.pendingAction = null;
   sabiState.msgs.push({ role: "user", content: text });
   sabiState.busy = true; sbRender();
   try {
@@ -107,7 +135,10 @@ async function sabiSend(ev) {
       body: JSON.stringify({ messages: sabiState.msgs.slice(-8), mode: sbIsAdmin() ? "admin" : "user", page: sbPage(), stats: sbStats() })
     });
     const data = await res.json().catch(function () { return {}; });
-    if (res.ok && data.ok && data.reply) sabiState.msgs.push({ role: "assistant", content: data.reply });
+    if (res.ok && data.ok && data.reply) {
+      sabiState.msgs.push({ role: "assistant", content: data.reply });
+      if (sbIsAdmin() && data.actionProposal && typeof data.actionProposal === "object") sabiState.pendingAction = data.actionProposal;
+    }
     else {
       const e = String(data.error || "");
       sabiState.msgs.push({ role: "assistant", content: e === "DAILY_LIMIT" ? "You have reached today's chat limit. Please come back tomorrow, or use the Support tab for urgent help."
