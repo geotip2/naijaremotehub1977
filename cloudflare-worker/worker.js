@@ -365,6 +365,46 @@ async function sabiAction(req, env) {
     collection = "jobs";
     data = { title, company, category, type: jobType, location, pay, description, apply_to,
       deadline, min_level, featured: p.featured === true, active: true, createdBy: uid };
+  } else if (["update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"].includes(type)) {
+    const id = sabiActionText(p.id, 128);
+    if (!id || id.includes("/")) throw new Fail("RECORD_ID_REQUIRED", 400);
+    const target = type.includes("announcement") ? "announcements" : type.includes("material") ? "materials" : "jobs";
+    const deleting = type.startsWith("delete_");
+    const allowed = target === "announcements" ? ["title", "message"] :
+      target === "materials" ? ["title", "category", "description", "content", "is_free", "min_level", "points_cost", "completion_points"] :
+      ["title", "company", "category", "type", "location", "pay", "description", "apply_to", "deadline", "min_level", "featured", "active"];
+    const patch = {};
+    if (!deleting) {
+      for (const key of allowed) if (Object.prototype.hasOwnProperty.call(p, key)) patch[key] = p[key];
+      if (!Object.keys(patch).length) throw new Fail("NO_UPDATE_FIELDS", 400);
+      if (target === "materials" && Object.prototype.hasOwnProperty.call(patch, "category") &&
+        !["Virtual Assistant", "Freelancing", "Content Creation", "WhatsApp Marketing", "Canva Design", "General"].includes(patch.category)) throw new Fail("INVALID_CATEGORY", 400);
+      if (target === "materials") {
+        if (Object.prototype.hasOwnProperty.call(patch, "min_level")) {
+          patch.min_level = Math.max(0, Math.min(3, Number(patch.min_level) || 0));
+          patch.minLevel = patch.min_level;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, "is_free") && patch.is_free === true) { patch.min_level = 0; patch.minLevel = 0; }
+        if (Object.prototype.hasOwnProperty.call(patch, "points_cost")) { patch.points_cost = Math.max(0, Math.min(1000000, Math.floor(Number(patch.points_cost) || 0))); patch.pointsCost = patch.points_cost; }
+        if (Object.prototype.hasOwnProperty.call(patch, "completion_points")) patch.completion_points = Math.max(0, Math.min(10000, Math.floor(Number(patch.completion_points) || 0)));
+      }
+      if (target === "jobs") {
+        if (Object.prototype.hasOwnProperty.call(patch, "apply_to")) {
+          const v = sabiActionText(patch.apply_to, 300);
+          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v) && !/^https:\\/\\//i.test(v)) throw new Fail("INVALID_APPLICATION_LINK", 400);
+          patch.apply_to = v;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, "min_level")) patch.min_level = Math.max(0, Math.min(1, Number(patch.min_level) || 0));
+      }
+    }
+    const fullPath = target + "/" + id;
+    const existing = plain(await fs(env, "GET", DB + "/" + fullPath));
+    if (!existing) throw new Fail("RECORD_NOT_FOUND", 404);
+    const writes = deleting ? [{ delete: { name: path(fullPath), currentDocument: { exists: true } } }] :
+      [merge(fullPath, Object.assign({}, patch, { updatedAt: { __serverTimestamp: true }, updatedBy: uid }), [now()], true)];
+    await fs(env, "POST", DB + ":commit", { writes });
+    return json({ ok: true, action: type, collection: target, id,
+      message: deleting ? "Record deleted." : "Record updated." }, 200, req);
   } else {
     throw new Fail("ACTION_NOT_ALLOWED", 400);
   }
