@@ -136,7 +136,11 @@ async function sabiSend(ev) {
     });
     const data = await res.json().catch(function () { return {}; });
     if (res.ok && data.ok && data.reply) {
-      sabiState.msgs.push({ role: "assistant", content: data.reply });
+      const replyText = typeof data.reply === "string" ? data.reply :
+        (data.reply.reply || data.reply.text || data.reply.content || data.reply.response ||
+          (data.reply.message && (data.reply.message.content || data.reply.message)) || "");
+      if (replyText) sabiState.msgs.push({ role: "assistant", content: String(replyText) });
+      else sabiState.msgs.push({ role: "assistant", content: "I received an unreadable response. Please try again." });
       if (sbIsAdmin() && data.actionProposal && typeof data.actionProposal === "object") sabiState.pendingAction = data.actionProposal;
     }
     else {
