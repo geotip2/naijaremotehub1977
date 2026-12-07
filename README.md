@@ -21,6 +21,8 @@ Learn. Earn. Grow. A Nigerian remote-skills and referral platform: learning libr
 **Admin panel**
 Overview and stats, Users (levels, give/burn points, pay naira), Plans, Payments (verify/reject, filters, search), Withdrawals (approve with reference / reject with reason), Tasks and submissions, Shop, Jobs (post, delete, one-click starter jobs), Courses/ebooks, Blog and site pages, Announcements, Member stories, Support inbox, Analytics (charts, CSV), Earn Hub settings (rates, minimum, postback URL), Mass transfers, Points supply and exchange rate, Audit Log (every admin action, searchable, CSV).
 
+**Sabi AI assistant**: floating chat for signed-in members (site help, courses, remote-work tips) and for the admin (drafts announcements, job posts and support replies, explains admin menus and the numbers on the Overview). Runs on Cloudflare Workers AI (free tier), 30 messages per member and 200 per admin per day, can be switched off in Admin → Earn Hub.
+
 **Public site**: home page, announcements, top referrers, blog, legal pages (terms, privacy, refund, earnings disclaimer), contact, installable web app (PWA), share preview image.
 
 ## Project structure
@@ -55,6 +57,7 @@ js/ebook-library.js     Text learning library (lessons) for the Courses tab
 cloudflare-worker/      Earn Hub postback + convert API for Cloudflare Workers (free; worker.js or earnhub-snippet.js)
 cpagrip-functions/      Same API as Firebase Cloud Functions (needs Blaze plan; optional)
 .github/workflows/      deploy-firestore.yml (rules), deploy-hosting.yml (website), deploy-functions.yml (manual)
+js/sabi.js              Sabi, the AI assistant chat (members and admin), talks to the Worker route /api/sabi
 js/boot.js              Start-up code. Must load last
 js/site-config.js       Public contact details (edit this)
 js/pages.js             Small script used by the legal / contact pages
@@ -128,3 +131,9 @@ The service account needs only the "Cloud Datastore User" role (Firebase Admin S
 
 #### Adding the Earn Hub to an existing Cloudflare Worker
 Paste `cloudflare-worker/earnhub-snippet.js` at the bottom of the existing Worker and add `const earn = await handleEarnHub(request, env); if (earn) return earn;` at the top of its `fetch`. Only paths ending in `/cpagrip-postback` and `/cpagrip-convert` are handled; everything else is untouched. Add the secret `CPAGRIP_POSTBACK_PASSWORD`; the Firebase service account secret is found automatically. Leave "Earn Hub API address" empty in Admin so the site uses `/api/...` on its own domain.
+
+### Sabi AI assistant setup (Cloudflare Workers AI, free)
+Sabi lives in the same Worker as the Earn Hub (route `/api/sabi`).
+1. Update the Worker code with the latest `cloudflare-worker/earnhub-snippet.js` (or `worker.js`) and Deploy.
+2. Worker -> Settings -> Bindings -> Add -> **Workers AI**, variable name exactly `AI`, Save and Deploy.
+3. Done. Members and the admin now see the "Ask Sabi" button after login. Model: `@cf/meta/llama-3.1-8b-instruct`. The Worker decides who is admin from the Firebase login, never from the browser. Daily counters are stored in `sabi_usage` (no browser access in `firestore.rules`).

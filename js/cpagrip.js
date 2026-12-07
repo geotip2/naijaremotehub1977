@@ -154,6 +154,7 @@ async function loadEarnHubSettings() {
     set("ehNairaPerPoint", c.nairaPerPoint || 0.1);
     set("ehMinConvert", c.minConvertPoints || 1000);
     set("ehApiBase", c.apiBase || "");
+    try { const sb = await db.collection("settings").doc("sabi").get(); const se = document.getElementById("ehSabiEnabled"); if (se) se.checked = !(sb.exists && sb.data().enabled === false); } catch (_) {}
   } catch (e) { showNotice("ehMsg", "Could not load settings."); }
   ehRefreshUrl();
 }
@@ -179,6 +180,7 @@ async function saveEarnHubSettings() {
   if (!(data.minConvertPoints >= 1)) return showNotice("ehMsg", "Minimum must be at least 1.");
   try {
     await db.collection("settings").doc("cpagrip").set(data, { merge: true });
+    await db.collection("settings").doc("sabi").set({ enabled: document.getElementById("ehSabiEnabled").checked }, { merge: true });
     logAudit("earnhub_settings", "Earn Hub " + (data.enabled ? "on" : "off") + ", " + data.pointsPerUsd + " pts/USD, ₦" + data.nairaPerPoint + "/pt, min " + data.minConvertPoints, data);
     showNotice("ehMsg", "✅ Saved.", "success");
   } catch (e) { showNotice("ehMsg", friendlyError(e)); }

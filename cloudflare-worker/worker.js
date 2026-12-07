@@ -4,6 +4,7 @@
 
   Routes
     GET/POST /cpagrip-postback   CPAGrip server-to-server postback (credits survey points)
+    POST     /sabi               Sabi AI assistant for members and admin (Workers AI binding named AI)
     POST     /cpagrip-convert    Member converts survey points to wallet naira (needs Firebase login token)
   Worker settings (Cloudflare dashboard -> Worker -> Settings -> Variables and Secrets)
     SERVICE_ACCOUNT            (Secret) full JSON key of the Firebase service account (any secret name works if it holds that JSON)
@@ -242,20 +243,73 @@ async function convert(req, env) {
   return json(out, 200, req);
 }
 
+/* ---------- Sabi: the NaijaRemoteHub AI assistant (Cloudflare Workers AI, free tier) ---------- */
+const SABI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const SABI_KNOWLEDGE = `
+About NaijaRemoteHub (naijaremotehub.com.ng): a Nigerian community to learn remote skills, find remote jobs and earn from referrals, tasks and surveys. Support email: naijaremotehub@gmail.com.
+Member dashboard menu: Overview (balances, daily check-in with streak), Profile (badges, streaks, member stories), Leaderboard (top referrers), Membership (one-time plans, levels 1-5, paid with Paystack), News, Wallet (fund wallet, swap points and naira, send to members, withdraw, receipts), Courses (lessons with progress, completion rewards, certificates), Points Shop (spend points on downloads, you keep what you buy), Tasks (do tasks for points), Earn Hub (partner survey offers; rewards are survey points that convert to wallet naira), Referrals (share link, Level 1 and Level 2 network and commissions), Jobs (search, save and apply to remote jobs), Support (tickets answered by the admin team).
+Rules: membership is a one-time payment, no monthly renewal; plans, prices and commission rates are set by the admin and shown on the Membership tab. Referral commission is paid on two levels when referred people become paid members. Minimum withdrawal is N5,000, the amount leaves the wallet when requested and returns if the request is rejected; the admin reviews withdrawals and gives a payment reference when approved. Members can save up to 5 bank accounts for withdrawals. Points exchange rate (naira per point) is set by the admin and shown in the Wallet. Daily check-in gives points based on membership level and keeps a streak. Survey points convert to naira at the rate shown in the Earn Hub (default N0.10 per point, minimum 1,000 points). Survey rewards are credited only after the survey partner confirms the offer, and can be reversed if the partner reverses it.
+Earnings are never guaranteed; results depend on the member's effort. You do not give financial or legal advice.`;
+const SABI_USER_RULES = `You are Sabi, the friendly assistant of NaijaRemoteHub for members. Help with how the site works, courses and remote-work career questions (virtual assistant work, freelancing, content, WhatsApp marketing, Canva, CV and proposal writing, interview tips, spotting job scams). Use simple clear English; a little Nigerian warmth is fine. Keep answers short (under 150 words unless asked for more) and practical, with steps where useful. Only use the facts below and the member details given; if you do not know a site-specific fact (a price, a pending payment, someone's balance beyond what is given), say so and point the member to the right menu or the Support tab. You cannot move money, approve anything, or see payments. Never ask for passwords, card details or OTPs; warn members never to share them. Never promise income.`;
+const SABI_ADMIN_RULES = `You are Sabi, the assistant of NaijaRemoteHub for the ADMIN team. Help the admin run the site: explain admin menus (Overview, Users, Plans, Payments, Withdrawals, Tasks, Shop, Jobs, Courses, Blog and pages, Announcements, Member stories, Support inbox, Analytics, Earn Hub settings, Audit Log), draft announcements, task descriptions, job posts, blog outlines, policy text and polite support replies, explain the numbers the admin shares, and suggest process improvements and fraud checks. Keep answers short and practical. You cannot perform actions on the site; the admin does them. For anything involving money or points (crediting, burning, approving, reversing), remind the admin to double-check the amount and member first. Never invent numbers; only use the stats given.`;
+
+function sabiCtx(user, isAdmin, body) {
+  const first = String(user.full_name || "").trim().split(/\s+/)[0] || "Member";
+  const lines = ["Member first name: " + first.slice(0, 30), "Membership level: " + Number(user.membershipLevel || 0) + " (" + String(user.membershipPlanName || "Free").slice(0, 40) + ")",
+    "Wallet balance: N" + Number(user.balance || 0).toLocaleString("en-NG"), "Task points: " + Number(user.points_balance || 0).toLocaleString("en-NG"),
+    "Daily streak: " + Number(user.dailyStreak || 0)];
+  if (isAdmin && body.stats && typeof body.stats === "object") {
+    const ks = Object.keys(body.stats).slice(0, 25);
+    lines.push("Admin dashboard numbers right now: " + ks.map((k) => String(k).slice(0, 40) + "=" + String(body.stats[k]).slice(0, 40)).join("; "));
+  }
+  if (typeof body.page === "string" && body.page) lines.push("The user is currently on: " + body.page.slice(0, 40));
+  return lines.join("\n");
+}
+
+async function sabi(req, env) {
+  const h = req.headers.get("Authorization") || "";
+  const uid = await verifyIdToken(h.startsWith("Bearer ") ? h.slice(7) : "");
+  let body = {}; try { body = await req.json(); } catch (_) {}
+  const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(-8)
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") throw new Fail("EMPTY_MESSAGE", 400);
+  let user = null;
+  try { user = plain(await fs(env, "GET", DB + "/users/" + encodeURIComponent(uid))); } catch (e) { if (e.http !== 404) throw e; }
+  if (!user) throw new Fail("MEMBER_NOT_FOUND", 404);
+  const isAdmin = user.is_admin === true;
+  const limit = isAdmin ? 200 : 30;
+  const usagePath = "sabi_usage/" + uid + "_" + new Date().toISOString().slice(0, 10);
+  const left = await transact(env, [usagePath], (get) => {
+    const used = Number((get(usagePath) || {}).count || 0);
+    if (used >= limit) throw new Fail("DAILY_LIMIT", 429);
+    return { result: limit - used - 1, writes: [merge(usagePath, { uid }, [inc("count", 1), now()], false)] };
+  });
+  if (!env.AI) throw new Fail("AI_NOT_CONFIGURED", 503);
+  const system = (isAdmin && body.mode === "admin" ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, isAdmin && body.mode === "admin", body);
+  const out = await env.AI.run(SABI_MODEL, { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 });
+  const reply = String((out && (out.response || out.result || "")) || "").trim();
+  if (!reply) throw new Fail("AI_EMPTY", 502);
+  return json({ ok: true, reply, left }, 200, req);
+}
+
 /* Returns a Response for Earn Hub paths, or null for any other path (so another Worker can carry on). */
 async function handleEarnHub(req, env) {
   const p = new URL(req.url).pathname.replace(/\/+$/, "");
-  const isPb = p.endsWith("/cpagrip-postback"), isCv = p.endsWith("/cpagrip-convert");
-  if (!isPb && !isCv) return null;
+  const isPb = p.endsWith("/cpagrip-postback"), isCv = p.endsWith("/cpagrip-convert"), isSb = p.endsWith("/sabi");
+  if (!isPb && !isCv && !isSb) return null;
   try {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
     if (isPb && (req.method === "GET" || req.method === "POST")) return await postback(req, env);
     if (isCv && req.method === "POST") return await convert(req, env);
+    if (isSb && req.method === "POST") return await sabi(req, env);
     return text("METHOD_NOT_ALLOWED", 405);
   } catch (e) {
-    if (e instanceof Fail) return isCv ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
-    console.log("Earn Hub error", e && e.message, JSON.stringify(e && e.detail || ""));
-    return isCv ? json({ ok: false, error: "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
+    const wantsJson = isCv || isSb;
+    if (e instanceof Fail) return wantsJson ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
+    console.log("Earn Hub/Sabi error", e && e.message, JSON.stringify(e && e.detail || ""));
+    return wantsJson ? json({ ok: false, error: isSb ? "SABI_FAILED" : "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
   }
 }
 

@@ -173,6 +173,10 @@ service cloud.firestore {
     }
 
     // ---------- CPAGrip survey rewards (server-managed; separate from normal points/wallet) ----------
+    // Sabi AI daily usage counters: written only by the Worker (service account)
+    match /sabi_usage/{id} {
+      allow read, write: if false;
+    }
     match /cpa_conversions/{conversionId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create, update, delete: if false;
