@@ -39,11 +39,14 @@ async function sbLoadCfg() {
   } catch (_) {}
 }
 
-function sbShowHide() {
+function sbShowHide(authUser) {
   sbBuild();
   const root = document.getElementById("sabiRoot");
   if (!root) return;
-  const on = !!currentUser && sabiState.enabled;
+  // Use Firebase's auth callback user directly; boot.js may not have assigned
+  // the shared currentUser global yet because this script loads first.
+  const signedIn = authUser !== undefined ? !!authUser : !!currentUser;
+  const on = signedIn && sabiState.enabled;
   root.classList.toggle("hidden", !on);
   if (!on) { sabiState.open = false; document.getElementById("sabiPanel").classList.add("hidden"); }
   const sub = document.getElementById("sabiSub");
@@ -120,7 +123,7 @@ async function sabiSend(ev) {
 }
 
 (function sabiInit() {
-  function go(u) { if (u) { sbRestore(); sbLoadCfg().then(sbShowHide); } else { sabiState.msgs = []; sbShowHide(); } }
+  function go(u) { if (u) { sbRestore(); sbLoadCfg().then(function () { sbShowHide(u); }); } else { sabiState.msgs = []; sbShowHide(null); } }
   try { auth.onAuthStateChanged(go); } catch (_) {}
   setInterval(function () { if (currentUser) sbShowHide(); }, 3000);
 })();
