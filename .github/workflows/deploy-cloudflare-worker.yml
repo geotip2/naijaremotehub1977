@@ -50,9 +50,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 deploy --config wrangler.toml
+          npx --yes wrangler@4 deploy --config wrangler.toml 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@4 secret put CLOUDFLARE_ACCOUNT_ID --config wrangler.toml
           printf '%s' "$CLOUDFLARE_AI_API" | npx --yes wrangler@4 secret put CLOUDFLARE_AI_API --config wrangler.toml
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@4 secret put SERVICE_ACCOUNT --config wrangler.toml
           printf '%s' "$CPAGRIP_POSTBACK_PASSWORD" | npx --yes wrangler@4 secret put CPAGRIP_POSTBACK_PASSWORD --config wrangler.toml
           echo "Cloudflare Worker deployment and secret configuration completed."
+
+      # Points the website at this Worker automatically (Admin -> Earn Hub -> "Earn Hub API address").
+      # It only fills the setting when it is empty or already a workers.dev address, so a custom domain you
+      # set yourself is never overwritten. A failure here never fails the deployment.
+      - uses: google-github-actions/auth@v2
+        continue-on-error: true
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Point the website at the Worker
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL=$(grep -o 'https://[a-zA-Z0-9.-]*\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1)
+          test -n "$URL" || { echo "Worker address not found in deploy log"; exit 0; }
+          echo "Worker address: $URL"
+          TOKEN=$(gcloud auth print-access-token)
+          DOC="https://firestore.googleapis.com/v1/projects/naijaremotehub-6f584/databases/(default)/documents/settings/cpagrip"
+          CUR=$(curl -s -H "Authorization: Bearer $TOKEN" "$DOC" | jq -r '.fields.apiBase.stringValue // ""')
+          if [ -z "$CUR" ] || echo "$CUR" | grep -q 'workers\.dev'; then
+            curl -sf -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+              "$DOC?updateMask.fieldPaths=apiBase" -d "{\"fields\":{\"apiBase\":{\"stringValue\":\"$URL\"}}}" > /dev/null
+            echo "Website now uses $URL for Earn Hub and Sabi."
+          else
+            echo "Custom API address already set ($CUR); left unchanged."
+          fi

@@ -137,3 +137,7 @@ Sabi lives in the same Worker as the Earn Hub (route `/api/sabi`).
 1. Update the Worker code with the latest `cloudflare-worker/earnhub-snippet.js` (or `worker.js`) and Deploy.
 2. Worker -> Settings -> Bindings -> Add -> **Workers AI**, variable name exactly `AI`, Save and Deploy.
 3. Done. Members and the admin now see the "Ask Sabi" button after login. Model: `@cf/meta/llama-3.1-8b-instruct`. The Worker decides who is admin from the Firebase login, never from the browser. Daily counters are stored in `sabi_usage` (no browser access in `firestore.rules`).
+
+### Automatic deployment of the Earn Hub / Sabi Worker (GitHub Actions)
+`.github/workflows/deploy-cloudflare-worker.yml` deploys `cloudflare-worker/worker.js` as the Cloudflare Worker `naijaremotehub-earn-hub` on every push that changes `cloudflare-worker/**`, sets its secrets from GitHub, and then points the website at it (`settings/cpagrip.apiBase`, only when empty or already a workers.dev address). Nothing needs to be pasted into Cloudflare by hand and `earnhub-snippet.js` is only for people who merge the code into another Worker.
+GitHub secrets: `CLOUDFLARE_DEVELOPER_API` (Workers Scripts edit), `CLOUDFLARE_AI_API` (Workers AI), `FIREBASE_SERVICE_ACCOUNT`, `CPAGRIP_POSTBACK_PASSWORD`. GitHub variable: `CLOUDFLARE_ACCOUNTID`. Postback URL for CPAGrip: `https://naijaremotehub-earn-hub.<your-subdomain>.workers.dev/cpagrip-postback?password=...` (shown in Admin -> Earn Hub).
