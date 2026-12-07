@@ -398,10 +398,10 @@ async function sabiAction(req, env) {
       }
     }
     const fullPath = target + "/" + id;
-    const existing = plain(await fs(env, "GET", DB + "/" + fullPath));
+    let existing; try { existing = plain(await fs(env, "GET", DB + "/" + fullPath)); } catch (e) { if (e.http === 404) throw new Fail("RECORD_NOT_FOUND", 404); throw e; }
     if (!existing) throw new Fail("RECORD_NOT_FOUND", 404);
     const writes = deleting ? [{ delete: { name: path(fullPath), currentDocument: { exists: true } } }] :
-      [merge(fullPath, Object.assign({}, patch, { updatedAt: { __serverTimestamp: true }, updatedBy: uid }), [now()], true)];
+      [merge(fullPath, Object.assign({}, patch, { updatedBy: uid }), [now()], true)];
     await fs(env, "POST", DB + ":commit", { writes });
     return json({ ok: true, action: type, collection: target, id,
       message: deleting ? "Record deleted." : "Record updated." }, 200, req);
