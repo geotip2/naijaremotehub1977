@@ -51,6 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4 deploy --config wrangler.toml
+          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@4 secret put CLOUDFLARE_ACCOUNT_ID --config wrangler.toml
           printf '%s' "$CLOUDFLARE_AI_API" | npx --yes wrangler@4 secret put CLOUDFLARE_AI_API --config wrangler.toml
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | npx --yes wrangler@4 secret put SERVICE_ACCOUNT --config wrangler.toml
           printf '%s' "$CPAGRIP_POSTBACK_PASSWORD" | npx --yes wrangler@4 secret put CPAGRIP_POSTBACK_PASSWORD --config wrangler.toml
