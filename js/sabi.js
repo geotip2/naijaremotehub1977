@@ -65,7 +65,7 @@ function sbSave() { try { sessionStorage.setItem("sabi_chat_" + (currentUser ? c
 function sbRestore() { try { const r = sessionStorage.getItem("sabi_chat_" + (currentUser ? currentUser.uid : "")); if (r) sabiState.msgs = JSON.parse(r) || []; } catch (_) {} }
 
 function sabiActionTitle(a) {
-  return ({ create_announcement: "Publish announcement", create_material: "Submit learning material for approval", create_job: "Publish remote job" })[a && a.type] || "Admin action";
+  return ({ create_announcement: "Publish announcement", create_material: "Submit learning material for approval", create_job: "Publish remote job", update_announcement: "Update announcement", delete_announcement: "Delete announcement", update_material: "Update learning material", delete_material: "Delete learning material", update_job: "Update job listing", delete_job: "Delete job listing" })[a && a.type] || "Admin action";
 }
 function sabiCancelAction() { sabiState.pendingAction = null; sbRender(); }
 async function sabiConfirmAction() {
