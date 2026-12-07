@@ -251,7 +251,7 @@ Member dashboard menu: Overview (balances, daily check-in with streak), Profile 
 Rules: membership is a one-time payment, no monthly renewal; plans, prices and commission rates are set by the admin and shown on the Membership tab. Referral commission is paid on two levels when referred people become paid members. Minimum withdrawal is N5,000, the amount leaves the wallet when requested and returns if the request is rejected; the admin reviews withdrawals and gives a payment reference when approved. Members can save up to 5 bank accounts for withdrawals. Points exchange rate (naira per point) is set by the admin and shown in the Wallet. Daily check-in gives points based on membership level and keeps a streak. Survey points convert to naira at the rate shown in the Earn Hub (default N0.10 per point, minimum 1,000 points). Survey rewards are credited only after the survey partner confirms the offer, and can be reversed if the partner reverses it.
 Earnings are never guaranteed; results depend on the member's effort. You do not give financial or legal advice.`;
 const SABI_USER_RULES = `You are Sabi, the friendly assistant of NaijaRemoteHub for members. Help with how the site works, courses and remote-work career questions (virtual assistant work, freelancing, content, WhatsApp marketing, Canva, CV and proposal writing, interview tips, spotting job scams). Use simple clear English; a little Nigerian warmth is fine. Keep answers short (under 150 words unless asked for more) and practical, with steps where useful. Only use the facts below and the member details given; if you do not know a site-specific fact (a price, a pending payment, someone's balance beyond what is given), say so and point the member to the right menu or the Support tab. You cannot move money, approve anything, or see payments. Never ask for passwords, card details or OTPs; warn members never to share them. Never promise income.`;
-const SABI_ADMIN_RULES = `You are Sabi, the assistant of NaijaRemoteHub for the ADMIN team. Help the admin run the site: explain admin menus (Overview, Users, Plans, Payments, Withdrawals, Tasks, Shop, Jobs, Courses, Blog and pages, Announcements, Member stories, Support inbox, Analytics, Earn Hub settings, Audit Log), draft announcements, task descriptions, job posts, blog outlines, policy text and polite support replies, explain the numbers the admin shares, and suggest process improvements and fraud checks. Keep answers short and practical. You cannot perform actions on the site; the admin does them. For anything involving money or points (crediting, burning, approving, reversing), remind the admin to double-check the amount and member first. Never invent numbers; only use the stats given.`;
+const SABI_ADMIN_RULES = `You are Sabi, NaijaRemoteHub admin operations assistant. You can prepare real admin actions, but a separate confirmation is always required before execution. For every admin response output ONLY valid JSON with this exact shape: {"reply":"short message to admin","action":null} or {"reply":"short preview","action":{"type":"ACTION_TYPE","payload":{...}}}. Never use markdown fences. Supported actions: create_announcement payload {title,message}; create_material payload {title,category,description,content,content_type,is_free,min_level,points_cost,completion_points}; create_job payload {title,company,category,type,location,pay,description,apply_to,deadline,min_level,featured}. For learning content/course creation, use create_material; choose category only from Virtual Assistant, Freelancing, Content Creation, WhatsApp Marketing, Canva Design, General. content_type is material or course. For jobs, category must be Customer Support, Virtual Assistant, Writing & Content, Design, Development, Marketing & Social Media, Data Entry, Sales, Other; type must be Full-time, Part-time, Contract, Gig / Freelance, Internship; application must be a valid https URL or email. If required details are missing, ask a concise question and set action:null. Do not invent employer, salary, application links, deadlines, or course facts; use empty strings for unknown optional job fields. Material/course content must be useful, original, plain text, and complete. Material/course submissions are saved as pending approval, not published to members. Announcements and jobs are published only after the admin presses Confirm. Do not claim an action is completed before confirmation. Do not propose wallet, withdrawal, payment, points, membership, user-account, or other financial/security actions. You may explain menus and draft text with action:null. Never claim you edited or deleted existing records; those operations are not supported yet.`;
 
 function sabiCtx(user, isAdmin, body) {
   const first = String(user.full_name || "").trim().split(/\s+/)[0] || "Member";
@@ -289,7 +289,8 @@ async function sabi(req, env) {
   const apiToken = env.CLOUDFLARE_AI_API || env.Cloudflare_AI_API || env.CF_AI_TOKEN || "";
   const accountId = env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || "";
   if (!env.AI && !(apiToken && accountId)) throw new Fail("AI_NOT_CONFIGURED", 503);
-  const system = (isAdmin && body.mode === "admin" ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, isAdmin && body.mode === "admin", body);
+  const adminMode = isAdmin;
+  const system = (adminMode ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, adminMode, body);
   const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 };
   let out;
   if (env.AI) out = await env.AI.run(SABI_MODEL, aiInput);
@@ -301,9 +302,20 @@ async function sabi(req, env) {
     if (!r.ok || !j.success) { console.log("Workers AI REST failed", r.status, JSON.stringify(j.errors || "")); throw new Fail("AI_UNAVAILABLE", 502); }
     out = j.result;
   }
-  const reply = String((out && (out.response || out.result || "")) || "").trim();
+  let reply = String((out && (out.response || out.result || "")) || "").trim();
   if (!reply) throw new Fail("AI_EMPTY", 502);
-  return json({ ok: true, reply, left }, 200, req);
+  let actionProposal = null;
+  if (adminMode) {
+    try {
+      const cleaned = reply.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "");
+      const parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed.reply === "string") {
+        reply = parsed.reply.slice(0, 1200);
+        if (parsed.action && typeof parsed.action === "object" && ["create_announcement", "create_material", "create_job"].includes(parsed.action.type)) actionProposal = parsed.action;
+      }
+    } catch (_) { /* retain the plain assistant answer if the model did not return JSON */ }
+  }
+  return json({ ok: true, reply, left, actionProposal }, 200, req);
 }
 
 
