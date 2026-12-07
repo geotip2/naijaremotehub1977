@@ -302,8 +302,26 @@ async function sabi(req, env) {
     if (!r.ok || !j.success) { console.log("Workers AI REST failed", r.status, JSON.stringify(j.errors || "")); throw new Fail("AI_UNAVAILABLE", 502); }
     out = j.result;
   }
-  let reply = String((out && (out.response || out.result || "")) || "").trim();
-  if (!reply) throw new Fail("AI_EMPTY", 502);
+  function sabiExtractText(value, depth) {
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (!value || typeof value !== "object" || depth > 5) return "";
+    if (Array.isArray(value)) return value.map((item) => sabiExtractText(item, depth + 1)).filter(Boolean).join("\\n");
+    for (const key of ["response", "generated_text", "text", "content", "output_text", "result", "output"]) {
+      if (value[key] != null) {
+        const found = sabiExtractText(value[key], depth + 1);
+        if (found) return found;
+      }
+    }
+    if (Array.isArray(value.choices)) return sabiExtractText(value.choices, depth + 1);
+    if (value.message) return sabiExtractText(value.message, depth + 1);
+    return "";
+  }
+  let reply = sabiExtractText(out, 0).trim();
+  if (!reply) {
+    console.log("Workers AI returned an unsupported response shape", JSON.stringify(out).slice(0, 1200));
+    throw new Fail("AI_EMPTY", 502);
+  }
   let actionProposal = null;
   if (adminMode) {
     try {
