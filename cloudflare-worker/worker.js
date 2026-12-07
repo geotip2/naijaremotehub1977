@@ -307,7 +307,7 @@ async function sabi(req, env) {
   let actionProposal = null;
   if (adminMode) {
     try {
-      const cleaned = reply.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "");
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       const parsed = JSON.parse(cleaned);
       if (parsed && typeof parsed.reply === "string") {
         reply = parsed.reply.slice(0, 1200);
