@@ -258,7 +258,7 @@ Member dashboard menu: Overview (balances, daily check-in with streak), Profile 
 Rules: membership is a one-time payment, no monthly renewal; plans, prices and commission rates are set by the admin and shown on the Membership tab. Referral commission is paid on two levels when referred people become paid members. Minimum withdrawal is N5,000, the amount leaves the wallet when requested and returns if the request is rejected; the admin reviews withdrawals and gives a payment reference when approved. Members can save up to 5 bank accounts for withdrawals. Points exchange rate (naira per point) is set by the admin and shown in the Wallet. Daily check-in gives points based on membership level and keeps a streak. Survey points convert to naira at the rate shown in the Earn Hub (default N0.10 per point, minimum 1,000 points). Survey rewards are credited only after the survey partner confirms the offer, and can be reversed if the partner reverses it.
 Earnings are never guaranteed; results depend on the member's effort. You do not give financial or legal advice.`;
 const SABI_USER_RULES = `You are Sabi, the friendly assistant of NaijaRemoteHub for members. Help with how the site works, courses and remote-work career questions (virtual assistant work, freelancing, content, WhatsApp marketing, Canva, CV and proposal writing, interview tips, spotting job scams). Use simple clear English; a little Nigerian warmth is fine. Keep answers short (under 150 words unless asked for more) and practical, with steps where useful. Only use the facts below and the member details given; if you do not know a site-specific fact (a price, a pending payment, someone's balance beyond what is given), say so and point the member to the right menu or the Support tab. You cannot move money, approve anything, or see payments. Never ask for passwords, card details or OTPs; warn members never to share them. Never promise income.`;
-const SABI_ADMIN_RULES = `You are Sabi, the assistant of NaijaRemoteHub for the ADMIN team. Help the admin run the site: explain admin menus (Overview, Users, Plans, Payments, Withdrawals, Tasks, Shop, Jobs, Courses, Blog and pages, Announcements, Member stories, Support inbox, Analytics, Earn Hub settings, Audit Log), draft announcements, task descriptions, job posts, blog outlines, policy text and polite support replies, explain the numbers the admin shares, and suggest process improvements and fraud checks. Keep answers short and practical. You cannot perform actions on the site; the admin does them. For anything involving money or points (crediting, burning, approving, reversing), remind the admin to double-check the amount and member first. Never invent numbers; only use the stats given.`;
+const SABI_ADMIN_RULES = `You are Sabi, NaijaRemoteHub admin operations assistant. For every admin response output ONLY valid JSON: {"reply":"short message","action":null} or {"reply":"preview","action":{"type":"ACTION_TYPE","payload":{...}}}. No markdown fences. Supported create actions: create_announcement {title,message}; create_material {title,category,description,content,content_type,is_free,min_level,points_cost,completion_points}; create_job {title,company,category,type,location,pay,description,apply_to,deadline,min_level,featured}. Supported management actions: update_announcement {id,title?,message?}; delete_announcement {id}; update_material {id,title?,category?,description?,content?,is_free?,min_level?,points_cost?,completion_points?}; delete_material {id}; update_job {id,title?,company?,category?,type?,location?,pay?,description?,apply_to?,deadline?,min_level?,featured?,active?}; delete_job {id}. For editing/deleting, prefer find_title with the exact existing record title; alternatively use id if admin supplied the Firestore document ID. If the title is not exact or is ambiguous, ask the admin to clarify; never guess a record. Always require a separate Confirm click for every write or deletion. Material/course creation is pending admin approval; never mark it approved. Do not edit material approval status. For learning material/course creation choose category only from Virtual Assistant, Freelancing, Content Creation, WhatsApp Marketing, Canva Design, General. content_type is material or course. For jobs, category must be Customer Support, Virtual Assistant, Writing & Content, Design, Development, Marketing & Social Media, Data Entry, Sales, Other; type must be Full-time, Part-time, Contract, Gig / Freelance, Internship; application must be a valid https URL or email. If required details are missing, ask a concise question and action:null. Do not invent employer, salary, application links, deadlines, or facts. Material/course text must be original, useful, complete and plain text. Announcements and jobs publish after confirmation. Never propose wallet, withdrawal, payment, points, membership, user-account, financial/security actions, blog operations or arbitrary Firestore operations. Never claim completion before the action response confirms it.`;
 
 function sabiCtx(user, isAdmin, body) {
   const first = String(user.full_name || "").trim().split(/\s+/)[0] || "Member";
@@ -296,8 +296,9 @@ async function sabi(req, env) {
   const apiToken = env.CLOUDFLARE_AI_API || env.Cloudflare_AI_API || env.CF_AI_TOKEN || "";
   const accountId = env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || "";
   if (!env.AI && !(apiToken && accountId)) throw new Fail("AI_NOT_CONFIGURED", 503);
-  const system = (isAdmin && body.mode === "admin" ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, isAdmin && body.mode === "admin", body);
-  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 };
+  const adminMode = isAdmin;
+  const system = (adminMode ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, adminMode, body);
+  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: adminMode ? 1800 : 500, temperature: 0.5 };
   let out;
   if (env.AI) out = await env.AI.run(SABI_MODEL, aiInput);
   else {
@@ -308,28 +309,164 @@ async function sabi(req, env) {
     if (!r.ok || !j.success) { console.log("Workers AI REST failed", r.status, JSON.stringify(j.errors || "")); throw new Fail("AI_UNAVAILABLE", 502); }
     out = j.result;
   }
-  const reply = String((out && (out.response || out.result || "")) || "").trim();
-  if (!reply) throw new Fail("AI_EMPTY", 502);
-  return json({ ok: true, reply, left }, 200, req);
+  function sabiExtractText(value, depth) {
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
+    if (!value || typeof value !== "object" || depth > 5) return "";
+    if (Array.isArray(value)) return value.map((item) => sabiExtractText(item, depth + 1)).filter(Boolean).join("\\n");
+    for (const key of ["response", "generated_text", "text", "content", "output_text", "result", "output"]) {
+      if (value[key] != null) {
+        const found = sabiExtractText(value[key], depth + 1);
+        if (found) return found;
+      }
+    }
+    if (Array.isArray(value.choices)) return sabiExtractText(value.choices, depth + 1);
+    if (value.message) return sabiExtractText(value.message, depth + 1);
+    return "";
+  }
+  let reply = sabiExtractText(out, 0).trim();
+  if (!reply) {
+    console.log("Workers AI returned an unsupported response shape", JSON.stringify(out).slice(0, 1200));
+    throw new Fail("AI_EMPTY", 502);
+  }
+  let actionProposal = null;
+  if (adminMode) {
+    try {
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed.reply === "string") {
+        reply = parsed.reply.slice(0, 1200);
+        if (parsed.action && typeof parsed.action === "object" && ["create_announcement", "create_material", "create_job", "update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"].includes(parsed.action.type)) actionProposal = parsed.action;
+      }
+    } catch (_) { /* retain the plain assistant answer if the model did not return JSON */ }
+  }
+  return json({ ok: true, reply, left, actionProposal }, 200, req);
+}
+
+
+/* ---------- Sabi admin actions: allowlisted, admin-only, explicit confirmation ---------- */
+function sabiActionText(v, max) { return String(v == null ? "" : v).trim().slice(0, max); }
+function sabiSlug(v) { return sabiActionText(v, 120).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+async function sabiAction(req, env) {
+  const h = req.headers.get("Authorization") || "";
+  const uid = await verifyIdToken(h.startsWith("Bearer ") ? h.slice(7) : "");
+  const user = plain(await fs(env, "GET", DB + "/users/" + encodeURIComponent(uid)));
+  if (!user || user.is_admin !== true) throw new Fail("ADMIN_ONLY", 403);
+  let body = {}; try { body = await req.json(); } catch (_) {}
+  const a = body.action && typeof body.action === "object" ? body.action : {};
+  const p = a.payload && typeof a.payload === "object" ? a.payload : {};
+  const type = String(a.type || "");
+  let collection = "", data = {};
+  if (type === "create_announcement") {
+    const title = sabiActionText(p.title, 160), message = sabiActionText(p.message, 5000);
+    if (!title || !message) throw new Fail("INVALID_ANNOUNCEMENT", 400);
+    collection = "announcements";
+    data = { title, message, createdBy: uid };
+  } else if (type === "create_material") {
+    const title = sabiActionText(p.title, 160), category = sabiActionText(p.category, 80);
+    const description = sabiActionText(p.description, 600), content = sabiActionText(p.content, 20000);
+    const categories = ["Virtual Assistant", "Freelancing", "Content Creation", "WhatsApp Marketing", "Canva Design", "General"];
+    if (!title || !description || !content || !categories.includes(category)) throw new Fail("INVALID_MATERIAL", 400);
+    const is_free = p.is_free === true;
+    const min_level = is_free ? 0 : Math.max(1, Math.min(3, Number(p.min_level) || 1));
+    const points_cost = Math.max(0, Math.min(1000000, Math.floor(Number(p.points_cost) || 0)));
+    const completion_points = Math.max(0, Math.min(10000, Math.floor(Number(p.completion_points) || 0)));
+    collection = "materials";
+    data = { title, category, description, content, content_format: "plain_text",
+      video_url: "", pdf_url: "", is_free, min_level, minLevel: min_level,
+      points_cost, pointsCost: points_cost, completion_points, status: "pending", createdBy: uid,
+      content_type: p.content_type === "course" ? "course" : "material" };
+  } else if (type === "create_job") {
+    const title = sabiActionText(p.title, 120), company = sabiActionText(p.company, 80);
+    const category = sabiActionText(p.category, 80), jobType = sabiActionText(p.type, 40);
+    const location = sabiActionText(p.location || "Remote - Nigeria", 80), pay = sabiActionText(p.pay || "Not stated", 80);
+    const description = sabiActionText(p.description, 3000), apply_to = sabiActionText(p.apply_to, 300);
+    const deadline = sabiActionText(p.deadline, 10), min_level = Math.max(0, Math.min(1, Number(p.min_level) || 0));
+    const categories = ["Customer Support", "Virtual Assistant", "Writing & Content", "Design", "Development", "Marketing & Social Media", "Data Entry", "Sales", "Other"];
+    const types = ["Full-time", "Part-time", "Contract", "Gig / Freelance", "Internship"];
+    const validApply = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(apply_to) || /^https:\/\//i.test(apply_to);
+    if (title.length < 3 || !validApply || !categories.includes(category) || !types.includes(jobType) || !description) throw new Fail("INVALID_JOB", 400);
+    if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Fail("INVALID_JOB_DEADLINE", 400);
+    collection = "jobs";
+    data = { title, company, category, type: jobType, location, pay, description, apply_to,
+      deadline, min_level, featured: p.featured === true, active: true, createdBy: uid };
+  } else if (["update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"].includes(type)) {
+    let id = sabiActionText(p.id, 128);
+    const target = type.includes("announcement") ? "announcements" : type.includes("material") ? "materials" : "jobs";
+    if (!id && p.find_title) {
+      const wanted = sabiActionText(p.find_title, 160).toLocaleLowerCase();
+      if (!wanted) throw new Fail("RECORD_ID_OR_TITLE_REQUIRED", 400);
+      const listed = await fs(env, "GET", DB + "/" + target + "?pageSize=100");
+      const matches = (listed.documents || []).filter(d => String(plain(d).title || "").trim().toLocaleLowerCase() === wanted);
+      if (matches.length > 1) throw new Fail("TITLE_NOT_UNIQUE_USE_RECORD_ID", 409);
+      if (!matches.length) throw new Fail("RECORD_NOT_FOUND", 404);
+      id = matches[0].name.split("/").pop();
+    }
+    if (!id || id.includes("/")) throw new Fail("RECORD_ID_OR_TITLE_REQUIRED", 400);
+    const deleting = type.startsWith("delete_");
+    const allowed = target === "announcements" ? ["title", "message"] :
+      target === "materials" ? ["title", "category", "description", "content", "is_free", "min_level", "points_cost", "completion_points"] :
+      ["title", "company", "category", "type", "location", "pay", "description", "apply_to", "deadline", "min_level", "featured", "active"];
+    const patch = {};
+    if (!deleting) {
+      for (const key of allowed) if (Object.prototype.hasOwnProperty.call(p, key)) patch[key] = p[key];
+      if (!Object.keys(patch).length) throw new Fail("NO_UPDATE_FIELDS", 400);
+      if (target === "materials" && Object.prototype.hasOwnProperty.call(patch, "category") &&
+        !["Virtual Assistant", "Freelancing", "Content Creation", "WhatsApp Marketing", "Canva Design", "General"].includes(patch.category)) throw new Fail("INVALID_CATEGORY", 400);
+      if (target === "materials") {
+        if (Object.prototype.hasOwnProperty.call(patch, "min_level")) {
+          patch.min_level = Math.max(0, Math.min(3, Number(patch.min_level) || 0));
+          patch.minLevel = patch.min_level;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, "is_free") && patch.is_free === true) { patch.min_level = 0; patch.minLevel = 0; }
+        if (Object.prototype.hasOwnProperty.call(patch, "points_cost")) { patch.points_cost = Math.max(0, Math.min(1000000, Math.floor(Number(patch.points_cost) || 0))); patch.pointsCost = patch.points_cost; }
+        if (Object.prototype.hasOwnProperty.call(patch, "completion_points")) patch.completion_points = Math.max(0, Math.min(10000, Math.floor(Number(patch.completion_points) || 0)));
+      }
+      if (target === "jobs") {
+        if (Object.prototype.hasOwnProperty.call(patch, "apply_to")) {
+          const v = sabiActionText(patch.apply_to, 300);
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !/^https:\/\//i.test(v)) throw new Fail("INVALID_APPLICATION_LINK", 400);
+          patch.apply_to = v;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, "min_level")) patch.min_level = Math.max(0, Math.min(1, Number(patch.min_level) || 0));
+      }
+    }
+    const fullPath = target + "/" + id;
+    let existing; try { existing = plain(await fs(env, "GET", DB + "/" + fullPath)); } catch (e) { if (e.http === 404) throw new Fail("RECORD_NOT_FOUND", 404); throw e; }
+    if (!existing) throw new Fail("RECORD_NOT_FOUND", 404);
+    const writes = deleting ? [{ delete: { name: path(fullPath), currentDocument: { exists: true } } }] :
+      [merge(fullPath, Object.assign({}, patch, { updatedBy: uid }), [now()], true)];
+    await fs(env, "POST", DB + ":commit", { writes });
+    return json({ ok: true, action: type, collection: target, id,
+      message: deleting ? "Record deleted." : "Record updated." }, 200, req);
+  } else {
+    throw new Fail("ACTION_NOT_ALLOWED", 400);
+  }
+  const id = rid();
+  await fs(env, "POST", DB + ":commit", { writes: [create(collection + "/" + id, data)] });
+  return json({ ok: true, action: type, collection, id,
+    message: type === "create_material" ? "Material submitted for admin approval." :
+      type === "create_job" ? "Job posted successfully." : "Announcement published successfully." }, 200, req);
 }
 
 
 /* Returns a Response for Earn Hub paths, or null for any other path (so another Worker can carry on). */
 async function handleEarnHub(req, env) {
   const p = new URL(req.url).pathname.replace(/\/+$/, "");
-  const isPb = p.endsWith("/cpagrip-postback"), isCv = p.endsWith("/cpagrip-convert"), isSb = p.endsWith("/sabi");
-  if (!isPb && !isCv && !isSb) return null;
+  const isPb = p.endsWith("/cpagrip-postback"), isCv = p.endsWith("/cpagrip-convert"), isSb = p.endsWith("/sabi"), isSa = p.endsWith("/sabi-action");
+  if (!isPb && !isCv && !isSb && !isSa) return null;
   try {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
     if (isPb && (req.method === "GET" || req.method === "POST")) return await postback(req, env);
     if (isCv && req.method === "POST") return await convert(req, env);
     if (isSb && req.method === "POST") return await sabi(req, env);
+    if (isSa && req.method === "POST") return await sabiAction(req, env);
     return text("METHOD_NOT_ALLOWED", 405);
   } catch (e) {
-    const wantsJson = isCv || isSb;
+    const wantsJson = isCv || isSb || isSa;
     if (e instanceof Fail) return wantsJson ? json({ ok: false, error: e.message }, e.status, req) : text(e.message, e.status);
     console.log("Earn Hub/Sabi error", e && e.message, JSON.stringify(e && e.detail || ""));
-    return wantsJson ? json({ ok: false, error: isSb ? "SABI_FAILED" : "CONVERT_FAILED" }, 500, req) : text("POSTBACK_FAILED", 500);
+    return wantsJson ? json({ ok: false, error: isSb ? "SABI_FAILED" : isSa ? "SABI_ACTION_FAILED" : "CONVERT_FAILED", detail: String(e && e.message || "UNKNOWN_ERROR").slice(0, 180) }, 500, req) : text("POSTBACK_FAILED", 500);
   }
 }
 
