@@ -347,9 +347,9 @@ async function sabiAction(req, env) {
     const deadline = sabiActionText(p.deadline, 10), min_level = Math.max(0, Math.min(1, Number(p.min_level) || 0));
     const categories = ["Customer Support", "Virtual Assistant", "Writing & Content", "Design", "Development", "Marketing & Social Media", "Data Entry", "Sales", "Other"];
     const types = ["Full-time", "Part-time", "Contract", "Gig / Freelance", "Internship"];
-    const validApply = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(apply_to) || /^https:\\/\\//i.test(apply_to);
+    const validApply = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(apply_to) || /^https:\/\//i.test(apply_to);
     if (title.length < 3 || !validApply || !categories.includes(category) || !types.includes(jobType) || !description) throw new Fail("INVALID_JOB", 400);
-    if (deadline && !/^\\d{4}-\\d{2}-\\d{2}$/.test(deadline)) throw new Fail("INVALID_JOB_DEADLINE", 400);
+    if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Fail("INVALID_JOB_DEADLINE", 400);
     collection = "jobs";
     data = { title, company, category, type: jobType, location, pay, description, apply_to,
       deadline, min_level, featured: p.featured === true, active: true, createdBy: uid };
