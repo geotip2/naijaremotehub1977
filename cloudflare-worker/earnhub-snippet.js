@@ -3,7 +3,7 @@
        const earn = await handleEarnHub(request, env);
        if (earn) return earn;
    Secrets: CPAGRIP_POSTBACK_PASSWORD (+ your Firebase service account, found automatically).
-   For Sabi: Worker -> Settings -> Bindings -> Add -> Workers AI, variable name: AI */
+   For Sabi EITHER add binding Workers AI named AI, OR add secrets CLOUDFLARE_AI_API (token) and CLOUDFLARE_ACCOUNT_ID */
 const handleEarnHub = (function () {
 /*
   NaijaRemoteHub Earn Hub API on Cloudflare Workers (free plan, no card needed).
@@ -293,9 +293,21 @@ async function sabi(req, env) {
     if (used >= limit) throw new Fail("DAILY_LIMIT", 429);
     return { result: limit - used - 1, writes: [merge(usagePath, { uid }, [inc("count", 1), now()], false)] };
   });
-  if (!env.AI) throw new Fail("AI_NOT_CONFIGURED", 503);
+  const apiToken = env.CLOUDFLARE_AI_API || env.Cloudflare_AI_API || env.CF_AI_TOKEN || "";
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID || env.CF_ACCOUNT_ID || "";
+  if (!env.AI && !(apiToken && accountId)) throw new Fail("AI_NOT_CONFIGURED", 503);
   const system = (isAdmin && body.mode === "admin" ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, isAdmin && body.mode === "admin", body);
-  const out = await env.AI.run(SABI_MODEL, { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 });
+  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 };
+  let out;
+  if (env.AI) out = await env.AI.run(SABI_MODEL, aiInput);
+  else {
+    // No binding: call the Workers AI REST API with the API token and account id (both Worker secrets)
+    const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + SABI_MODEL,
+      { method: "POST", headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" }, body: JSON.stringify(aiInput) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.success) { console.log("Workers AI REST failed", r.status, JSON.stringify(j.errors || "")); throw new Fail("AI_UNAVAILABLE", 502); }
+    out = j.result;
+  }
   const reply = String((out && (out.response || out.result || "")) || "").trim();
   if (!reply) throw new Fail("AI_EMPTY", 502);
   return json({ ok: true, reply, left }, 200, req);
