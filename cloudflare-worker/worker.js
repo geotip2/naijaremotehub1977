@@ -291,7 +291,7 @@ async function sabi(req, env) {
   if (!env.AI && !(apiToken && accountId)) throw new Fail("AI_NOT_CONFIGURED", 503);
   const adminMode = isAdmin;
   const system = (adminMode ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, adminMode, body);
-  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: 500, temperature: 0.5 };
+  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: adminMode ? 1800 : 500, temperature: 0.5 };
   let out;
   if (env.AI) out = await env.AI.run(SABI_MODEL, aiInput);
   else {
@@ -366,9 +366,18 @@ async function sabiAction(req, env) {
     data = { title, company, category, type: jobType, location, pay, description, apply_to,
       deadline, min_level, featured: p.featured === true, active: true, createdBy: uid };
   } else if (["update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"].includes(type)) {
-    const id = sabiActionText(p.id, 128);
-    if (!id || id.includes("/")) throw new Fail("RECORD_ID_REQUIRED", 400);
+    let id = sabiActionText(p.id, 128);
     const target = type.includes("announcement") ? "announcements" : type.includes("material") ? "materials" : "jobs";
+    if (!id && p.find_title) {
+      const wanted = sabiActionText(p.find_title, 160).toLocaleLowerCase();
+      if (!wanted) throw new Fail("RECORD_ID_OR_TITLE_REQUIRED", 400);
+      const listed = await fs(env, "GET", DB + "/" + target + "?pageSize=100");
+      const matches = (listed.documents || []).filter(d => String(plain(d).title || "").trim().toLocaleLowerCase() === wanted);
+      if (matches.length > 1) throw new Fail("TITLE_NOT_UNIQUE_USE_RECORD_ID", 409);
+      if (!matches.length) throw new Fail("RECORD_NOT_FOUND", 404);
+      id = matches[0].name.split("/").pop();
+    }
+    if (!id || id.includes("/")) throw new Fail("RECORD_ID_OR_TITLE_REQUIRED", 400);
     const deleting = type.startsWith("delete_");
     const allowed = target === "announcements" ? ["title", "message"] :
       target === "materials" ? ["title", "category", "description", "content", "is_free", "min_level", "points_cost", "completion_points"] :
