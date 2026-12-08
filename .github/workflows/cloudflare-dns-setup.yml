@@ -23,7 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DOMAIN: naijaremotehub.com.ng
-      PAGES_PROJECT: naijaremotehub1977
+      PAGES_PROJECT: naijaremotehub
+      PAGES_HOST: naijaremotehub1977.pages.dev
       APPLY: ${{ github.event.inputs.apply || 'false' }}
       ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNTID }}
       # Uses the first of these secrets that exists. A token for DNS needs: Account > Cloudflare Pages: Edit,
@@ -69,8 +70,8 @@ jobs:
             api -X POST "$B/zones/$ZID/dns_records" --data "$body" | jq -c '{ok: .success, type: "'"$1"'", name: "'"$2"'", err: [.errors[]?.message]}'
           }
           echo "== Website records (proxied)"
-          add CNAME "$DOMAIN" "$PAGES_PROJECT.pages.dev" true
-          add CNAME "www" "$PAGES_PROJECT.pages.dev" true
+          add CNAME "$DOMAIN" "$PAGES_HOST" true
+          add CNAME "www" "$PAGES_HOST" true
           echo "== Copy mail records (MX) and TXT records from current DNS"
           dig +short MX $DOMAIN | while read -r pr host; do [ -n "$host" ] && add MX "$DOMAIN" "${host%.}" false "$pr"; done
           dig +short TXT $DOMAIN | while read -r line; do
