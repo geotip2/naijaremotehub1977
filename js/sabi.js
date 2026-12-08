@@ -5,7 +5,7 @@
   The Worker decides from the Firebase login who is admin. Settings: settings/sabi { enabled }.
   API address: settings/cpagrip.apiBase (empty = this website's /api).
 */
-const sabiState = { open: false, busy: false, msgs: [], pendingAction: null, enabled: true, api: "/api", loadedCfg: false };
+const sabiState = { open: false, busy: false, msgs: [], pendingAction: null, pendingActions: [], enabled: true, api: "/api", loadedCfg: false };
 const SABI_USER_TIPS = ["How do I withdraw my money?", "How do referrals pay me?", "Give me tips to get my first remote client", "Help me write a short proposal"];
 const SABI_ADMIN_TIPS = ["Draft an announcement for new members", "Write a polite reply to a late-payment ticket", "What should I check before approving a withdrawal?", "Suggest 5 tasks members can do for points"];
 
@@ -67,16 +67,16 @@ function sbRestore() { try { const r = sessionStorage.getItem("sabi_chat_" + (cu
 function sabiActionTitle(a) {
   return ({ create_announcement: "Publish announcement", create_material: "Submit learning material for approval", create_job: "Publish remote job", update_announcement: "Update announcement", delete_announcement: "Delete announcement", update_material: "Update learning material", delete_material: "Delete learning material", update_job: "Update job listing", delete_job: "Delete job listing" })[a && a.type] || "Admin action";
 }
-function sabiCancelAction() { sabiState.pendingAction = null; sbRender(); }
+function sabiCancelAction() { sabiState.pendingAction = null; sabiState.pendingActions = []; sbRender(); }
 async function sabiConfirmAction() {
-  if (!sabiState.pendingAction || sabiState.busy || !currentUser || !sbIsAdmin()) return;
+  if (!sabiState.pendingActions.length || sabiState.busy || !currentUser || !sbIsAdmin()) return;
   sabiState.busy = true; sbRender();
   try {
     const token = await currentUser.getIdToken();
     const res = await fetch(sabiState.api + "/sabi-action", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ action: sabiState.pendingAction })
+      body: JSON.stringify({ actions: sabiState.pendingActions })
     });
     const data = await res.json().catch(function () { return {}; });
     if (!res.ok || !data.ok) { const detail = data.detail ? " — " + String(data.detail).slice(0, 180) : ""; throw new Error(String(data.error || "ACTION_FAILED") + " (HTTP " + res.status + ")" + detail); }
@@ -94,8 +94,13 @@ function sbRender() {
   const name = (userData && userData.full_name ? String(userData.full_name).split(/\s+/)[0] : "") || "there";
   let html = '<div class="sabi-msg bot">Hi ' + safeText(name) + '! I\'m <b>Sabi</b> 👋 ' + (sbIsAdmin() ? "I can help you run the site: draft announcements, job posts and support replies, or explain the admin menus." : "Ask me how the site works, about courses and referrals, or for remote-work tips.") + '</div>';
   sabiState.msgs.forEach(function (m) { html += '<div class="sabi-msg ' + (m.role === "user" ? "me" : "bot") + '">' + sbEsc(m.content) + '</div>'; });
-  if (sabiState.pendingAction) {
-    html += '<div class="sabi-msg bot" style="border:2px solid #16a34a"><b>Review before I proceed</b><p class="text-sm mt-1">' + safeText(sabiActionTitle(sabiState.pendingAction)) + '</p><pre style="white-space:pre-wrap;max-height:220px;overflow:auto;font-size:12px;margin-top:8px">' + safeText(JSON.stringify(sabiState.pendingAction.payload || {}, null, 2)) + '</pre><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn btn-green !py-2" onclick="sabiConfirmAction()" ' + (sabiState.busy ? "disabled" : "") + '>Confirm</button><button type="button" class="btn btn-light !py-2" onclick="sabiCancelAction()">Cancel</button></div></div>';
+  if (sabiState.pendingActions.length) {
+    const n = sabiState.pendingActions.length;
+    html += '<div class="sabi-msg bot" style="border:2px solid #16a34a"><b>Review before I proceed' + (n > 1 ? " (" + n + " items)" : "") + '</b>' +
+      sabiState.pendingActions.map(function (a, i) {
+        return '<p class="text-sm mt-2"><b>' + (n > 1 ? (i + 1) + ". " : "") + safeText(sabiActionTitle(a)) + '</b></p><pre style="white-space:pre-wrap;max-height:180px;overflow:auto;font-size:12px;margin-top:4px">' + safeText(JSON.stringify(a.payload || {}, null, 2)) + '</pre>';
+      }).join("") +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn btn-green !py-2" onclick="sabiConfirmAction()" ' + (sabiState.busy ? "disabled" : "") + '>' + (n > 1 ? "Confirm all " + n : "Confirm") + '</button><button type="button" class="btn btn-light !py-2" onclick="sabiCancelAction()">Cancel</button></div></div>';
   }
   if (sabiState.busy) html += '<div class="sabi-msg bot sabi-typing">Sabi is thinking…</div>';
   log.innerHTML = html;
@@ -124,7 +129,7 @@ async function sabiSend(ev) {
   const text = (input.value || "").trim().slice(0, 800);
   if (!text) return false;
   input.value = "";
-  sabiState.pendingAction = null;
+  sabiState.pendingAction = null; sabiState.pendingActions = [];
   sabiState.msgs.push({ role: "user", content: text });
   sabiState.busy = true; sbRender();
   try {
@@ -141,7 +146,10 @@ async function sabiSend(ev) {
           (data.reply.message && (data.reply.message.content || data.reply.message)) || "");
       if (replyText) sabiState.msgs.push({ role: "assistant", content: String(replyText) });
       else sabiState.msgs.push({ role: "assistant", content: "I received an unreadable response. Please try again." });
-      if (sbIsAdmin() && data.actionProposal && typeof data.actionProposal === "object") sabiState.pendingAction = data.actionProposal;
+      if (sbIsAdmin()) {
+        const props = Array.isArray(data.actionProposals) && data.actionProposals.length ? data.actionProposals : (data.actionProposal && typeof data.actionProposal === "object" ? [data.actionProposal] : []);
+        sabiState.pendingActions = props.filter(function (x) { return x && typeof x === "object"; }).slice(0, 5);
+      }
     }
     else {
       const e = String(data.error || "");

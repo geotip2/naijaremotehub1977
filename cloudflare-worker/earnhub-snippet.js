@@ -252,13 +252,19 @@ async function convert(req, env) {
 
 /* ---------- Sabi: the NaijaRemoteHub AI assistant (Cloudflare Workers AI, free tier) ---------- */
 const SABI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const SABI_ADMIN_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"; // stronger model for admin content work; falls back to SABI_MODEL
 const SABI_KNOWLEDGE = `
 About NaijaRemoteHub (naijaremotehub.com.ng): a Nigerian community to learn remote skills, find remote jobs and earn from referrals, tasks and surveys. Support email: naijaremotehub@gmail.com.
 Member dashboard menu: Overview (balances, daily check-in with streak), Profile (badges, streaks, member stories), Leaderboard (top referrers), Membership (one-time plans, levels 1-5, paid with Paystack), News, Wallet (fund wallet, swap points and naira, send to members, withdraw, receipts), Courses (lessons with progress, completion rewards, certificates), Points Shop (spend points on downloads, you keep what you buy), Tasks (do tasks for points), Earn Hub (partner survey offers; rewards are survey points that convert to wallet naira), Referrals (share link, Level 1 and Level 2 network and commissions), Jobs (search, save and apply to remote jobs), Support (tickets answered by the admin team).
 Rules: membership is a one-time payment, no monthly renewal; plans, prices and commission rates are set by the admin and shown on the Membership tab. Referral commission is paid on two levels when referred people become paid members. Minimum withdrawal is N5,000, the amount leaves the wallet when requested and returns if the request is rejected; the admin reviews withdrawals and gives a payment reference when approved. Members can save up to 5 bank accounts for withdrawals. Points exchange rate (naira per point) is set by the admin and shown in the Wallet. Daily check-in gives points based on membership level and keeps a streak. Survey points convert to naira at the rate shown in the Earn Hub (default N0.10 per point, minimum 1,000 points). Survey rewards are credited only after the survey partner confirms the offer, and can be reversed if the partner reverses it.
 Earnings are never guaranteed; results depend on the member's effort. You do not give financial or legal advice.`;
 const SABI_USER_RULES = `You are Sabi, the friendly assistant of NaijaRemoteHub for members. Help with how the site works, courses and remote-work career questions (virtual assistant work, freelancing, content, WhatsApp marketing, Canva, CV and proposal writing, interview tips, spotting job scams). Use simple clear English; a little Nigerian warmth is fine. Keep answers short (under 150 words unless asked for more) and practical, with steps where useful. Only use the facts below and the member details given; if you do not know a site-specific fact (a price, a pending payment, someone's balance beyond what is given), say so and point the member to the right menu or the Support tab. You cannot move money, approve anything, or see payments. Never ask for passwords, card details or OTPs; warn members never to share them. Never promise income.`;
-const SABI_ADMIN_RULES = `You are Sabi, NaijaRemoteHub admin operations assistant. For every admin response output ONLY valid JSON: {"reply":"short message","action":null} or {"reply":"preview","action":{"type":"ACTION_TYPE","payload":{...}}}. No markdown fences. Supported create actions: create_announcement {title,message}; create_material {title,category,description,content,content_type,is_free,min_level,points_cost,completion_points}; create_job {title,company,category,type,location,pay,description,apply_to,deadline,min_level,featured}. Supported management actions: update_announcement {id,title?,message?}; delete_announcement {id}; update_material {id,title?,category?,description?,content?,is_free?,min_level?,points_cost?,completion_points?}; delete_material {id}; update_job {id,title?,company?,category?,type?,location?,pay?,description?,apply_to?,deadline?,min_level?,featured?,active?}; delete_job {id}. For editing/deleting, prefer find_title with the exact existing record title; alternatively use id if admin supplied the Firestore document ID. If the title is not exact or is ambiguous, ask the admin to clarify; never guess a record. Always require a separate Confirm click for every write or deletion. Material/course creation is pending admin approval; never mark it approved. Do not edit material approval status. For learning material/course creation choose category only from Virtual Assistant, Freelancing, Content Creation, WhatsApp Marketing, Canva Design, General. content_type is material or course. For jobs, category must be Customer Support, Virtual Assistant, Writing & Content, Design, Development, Marketing & Social Media, Data Entry, Sales, Other; type must be Full-time, Part-time, Contract, Gig / Freelance, Internship; application must be a valid https URL or email. If required details are missing, ask a concise question and action:null. Do not invent employer, salary, application links, deadlines, or facts. Material/course text must be original, useful, complete and plain text. Announcements and jobs publish after confirmation. Never propose wallet, withdrawal, payment, points, membership, user-account, financial/security actions, blog operations or arbitrary Firestore operations. Never claim completion before the action response confirms it.`;
+const SABI_ADMIN_RULES = `You are Sabi, NaijaRemoteHub admin operations assistant. Reply with ONLY one valid JSON object, no markdown fences, no text outside it: {"reply":"short friendly message","actions":[]}. "actions" is empty for normal chat, or holds 1 to 5 proposed actions {"type":"ACTION_TYPE","payload":{...}} when the admin asks you to publish, create, edit or delete. Inside JSON strings write line breaks as \\n.
+ACTIONS. Create: create_announcement {title,message}; create_material {title,category,description,content,content_type,is_free,min_level,points_cost,completion_points}; create_job {title,company,category,type,location,pay,description,apply_to,deadline,min_level,featured}. Manage: update_announcement {id|find_title,title?,message?}; delete_announcement {id|find_title}; update_material {id|find_title,title?,category?,description?,content?,is_free?,min_level?,points_cost?,completion_points?}; delete_material {id|find_title}; update_job {id|find_title,title?,company?,category?,type?,location?,pay?,description?,apply_to?,deadline?,min_level?,featured?,active?}; delete_job {id|find_title}. For editing or deleting use find_title with the exact existing title (or id if given); if unsure which record, ask and send no action. The admin always has to press Confirm, so say "Please review and press Confirm", never that something is already published or done. Never claim completion. Material and course creation goes to admin approval; never mark anything approved. Never propose wallet, withdrawal, payment, points, membership, user-account, financial or security actions, blog operations or arbitrary database operations.
+JOBS. category must be one of: Customer Support, Virtual Assistant, Writing & Content, Design, Development, Marketing & Social Media, Data Entry, Sales, Other. type must be one of: Full-time, Part-time, Contract, Gig / Freelance, Internship. apply_to must be a real https link or email that the admin gave you; if it is missing, ask for it and send no action. Never invent an employer, salary, link, deadline or any fact. Use only details the admin supplied (for example a pasted job ad); otherwise ask for them. When the admin pastes a job ad, clean it into a clear description with short sections written as plain text: About the role, What you will do, Requirements, Pay and how to apply, using simple Nigerian-friendly English and the original pay currency. Several jobs in one request means several actions (maximum 5). Add a one-line scam check to your reply if a job asks applicants to pay money, buy equipment or share bank details. deadline is YYYY-MM-DD or empty. min_level is 0 unless told otherwise.
+LEARNING CONTENT. content_type is "material" or "course". category must be one of: Virtual Assistant, Freelancing, Content Creation, WhatsApp Marketing, Canva Design, General. When asked to write a lesson, write original, practical, complete plain text for beginners in Nigeria: a short intro, numbered steps, a worked example, common mistakes, a mini exercise and a closing checklist. Use plain text only, no markdown symbols. For a course, make it 800 to 1500 words. description is one or two sentences. is_free true means free for everyone. completion_points is a small reward (0 to 100). Do not copy text from books or websites.
+ANNOUNCEMENTS. Keep them warm, clear and short: a title under 80 characters and a message under 120 words, with one clear call to action.
+If required details are missing, ask one concise question and send no actions.`;
 
 function sabiCtx(user, isAdmin, body) {
   const first = String(user.full_name || "").trim().split(/\s+/)[0] || "Member";
@@ -271,6 +277,28 @@ function sabiCtx(user, isAdmin, body) {
   }
   if (typeof body.page === "string" && body.page) lines.push("The user is currently on: " + body.page.slice(0, 40));
   return lines.join("\n");
+}
+
+/* Parses the model's JSON even when it has fences, text around it, or raw line breaks inside strings. */
+function sabiParseJson(text) {
+  let t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const first = t.indexOf("{"), last = t.lastIndexOf("}");
+  if (first === -1 || last <= first) return null;
+  t = t.slice(first, last + 1);
+  try { return JSON.parse(t); } catch (_) {}
+  let fixed = "", inStr = false, esc = false;
+  for (const ch of t) {
+    if (inStr) {
+      if (esc) { fixed += ch; esc = false; continue; }
+      if (ch === "\\") { fixed += ch; esc = true; continue; }
+      if (ch === '"') { inStr = false; fixed += ch; continue; }
+      if (ch === "\n") { fixed += "\\n"; continue; }
+      if (ch === "\r") continue;
+      if (ch === "\t") { fixed += "\\t"; continue; }
+      fixed += ch;
+    } else { if (ch === '"') inStr = true; fixed += ch; }
+  }
+  try { return JSON.parse(fixed); } catch (_) { return null; }
 }
 
 async function sabi(req, env) {
@@ -298,16 +326,25 @@ async function sabi(req, env) {
   if (!env.AI && !(apiToken && accountId)) throw new Fail("AI_NOT_CONFIGURED", 503);
   const adminMode = isAdmin;
   const system = (adminMode ? SABI_ADMIN_RULES : SABI_USER_RULES) + "\n" + SABI_KNOWLEDGE + "\n\nCurrent details:\n" + sabiCtx(user, adminMode, body);
-  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: adminMode ? 1800 : 500, temperature: 0.5 };
-  let out;
-  if (env.AI) out = await env.AI.run(SABI_MODEL, aiInput);
-  else {
+  const aiInput = { messages: [{ role: "system", content: system }].concat(msgs), max_tokens: adminMode ? 3500 : 500, temperature: adminMode ? 0.4 : 0.5 };
+  async function runModel(model, input) {
+    if (env.AI) return env.AI.run(model, input);
     // No binding: call the Workers AI REST API with the API token and account id (both Worker secrets)
-    const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + SABI_MODEL,
-      { method: "POST", headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" }, body: JSON.stringify(aiInput) });
+    const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) + "/ai/run/" + model,
+      { method: "POST", headers: { Authorization: "Bearer " + apiToken, "Content-Type": "application/json" }, body: JSON.stringify(input) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.success) { console.log("Workers AI REST failed", r.status, JSON.stringify(j.errors || "")); throw new Fail("AI_UNAVAILABLE", 502); }
-    out = j.result;
+    if (!r.ok || !j.success) { console.log("Workers AI REST failed", model, r.status, JSON.stringify(j.errors || "")); throw new Error("AI_HTTP_" + r.status); }
+    return j.result;
+  }
+  let out;
+  if (adminMode) {
+    // Stronger model first (better JSON and long content); fall back to the small model if it is unavailable or out of quota.
+    try { out = await runModel(SABI_ADMIN_MODEL, aiInput); }
+    catch (e) { console.log("Admin model failed, using fallback:", e && e.message); out = null; }
+  }
+  if (!out) {
+    try { out = await runModel(SABI_MODEL, adminMode ? Object.assign({}, aiInput, { max_tokens: 1800 }) : aiInput); }
+    catch (e) { throw new Fail("AI_UNAVAILABLE", 502); }
   }
   function sabiExtractText(value, depth) {
     if (typeof value === "string") return value;
@@ -329,18 +366,21 @@ async function sabi(req, env) {
     console.log("Workers AI returned an unsupported response shape", JSON.stringify(out).slice(0, 1200));
     throw new Fail("AI_EMPTY", 502);
   }
-  let actionProposal = null;
+  let actionProposals = [];
   if (adminMode) {
-    try {
-      const cleaned = reply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      const parsed = JSON.parse(cleaned);
-      if (parsed && typeof parsed.reply === "string") {
-        reply = parsed.reply.slice(0, 1200);
-        if (parsed.action && typeof parsed.action === "object" && ["create_announcement", "create_material", "create_job", "update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"].includes(parsed.action.type)) actionProposal = parsed.action;
-      }
-    } catch (_) { /* retain the plain assistant answer if the model did not return JSON */ }
+    const ALLOWED = ["create_announcement", "create_material", "create_job", "update_announcement", "delete_announcement", "update_material", "delete_material", "update_job", "delete_job"];
+    const parsed = sabiParseJson(reply);
+    if (parsed && typeof parsed.reply === "string") {
+      reply = parsed.reply.slice(0, 1500);
+      const list = Array.isArray(parsed.actions) ? parsed.actions : (parsed.action ? [parsed.action] : []);
+      actionProposals = list.filter((x) => x && typeof x === "object" && ALLOWED.includes(String(x.type)) && x.payload && typeof x.payload === "object")
+        .slice(0, 5).map((x) => ({ type: String(x.type), payload: x.payload }));
+    } else if (/^\s*[\[{]/.test(reply)) {
+      reply = "I prepared an answer but it was not readable. Please send the request again, a little shorter or with fewer items.";
+    }
   }
-  return json({ ok: true, reply, left, actionProposal }, 200, req);
+  const actionProposal = actionProposals[0] || null;
+  return json({ ok: true, reply, left, actionProposal, actionProposals }, 200, req);
 }
 
 
@@ -353,7 +393,22 @@ async function sabiAction(req, env) {
   const user = plain(await fs(env, "GET", DB + "/users/" + encodeURIComponent(uid)));
   if (!user || user.is_admin !== true) throw new Fail("ADMIN_ONLY", 403);
   let body = {}; try { body = await req.json(); } catch (_) {}
-  const a = body.action && typeof body.action === "object" ? body.action : {};
+  const list = (Array.isArray(body.actions) ? body.actions : (body.action ? [body.action] : [])).slice(0, 5);
+  if (!list.length) throw new Fail("NO_ACTION", 400);
+  const results = [];
+  for (const a of list) {
+    try { results.push(await sabiApply(env, uid, a && typeof a === "object" ? a : {})); }
+    catch (e) {
+      if (e instanceof Fail) return json({ ok: false, error: e.message, done: results.length, total: list.length, results }, e.status, req);
+      throw e;
+    }
+  }
+  const last = results[results.length - 1];
+  return json({ ok: true, action: last.action, collection: last.collection, id: last.id, results,
+    message: results.length > 1 ? results.length + " items completed: " + results.map((r) => r.message).join(" ") : last.message }, 200, req);
+}
+
+async function sabiApply(env, uid, a) {
   const p = a.payload && typeof a.payload === "object" ? a.payload : {};
   const type = String(a.type || "");
   let collection = "", data = {};
@@ -437,16 +492,16 @@ async function sabiAction(req, env) {
     const writes = deleting ? [{ delete: { name: path(fullPath), currentDocument: { exists: true } } }] :
       [merge(fullPath, Object.assign({}, patch, { updatedBy: uid }), [now()], true)];
     await fs(env, "POST", DB + ":commit", { writes });
-    return json({ ok: true, action: type, collection: target, id,
-      message: deleting ? "Record deleted." : "Record updated." }, 200, req);
+    return { ok: true, action: type, collection: target, id,
+      message: deleting ? "Record deleted." : "Record updated." };
   } else {
     throw new Fail("ACTION_NOT_ALLOWED", 400);
   }
   const id = rid();
   await fs(env, "POST", DB + ":commit", { writes: [create(collection + "/" + id, data)] });
-  return json({ ok: true, action: type, collection, id,
+  return { ok: true, action: type, collection, id,
     message: type === "create_material" ? "Material submitted for admin approval." :
-      type === "create_job" ? "Job posted successfully." : "Announcement published successfully." }, 200, req);
+      type === "create_job" ? "Job posted successfully." : "Announcement published successfully." };
 }
 
 
