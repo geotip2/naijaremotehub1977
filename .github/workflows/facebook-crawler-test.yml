@@ -1,0 +1,46 @@
+name: Test Facebook Crawler Access
+
+# Read-only check: requests the site the way Facebook's crawler does and prints the status, the server that
+# answered, and the share tags it sees. Run it from Actions -> "Test Facebook Crawler Access" -> Run workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/facebook-crawler-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request the site as different visitors
+        shell: bash
+        run: |
+          UAS=(
+            "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
+            "facebookexternalhit/1.1"
+            "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+            "curl/8"
+          )
+          for URL in "https://naijaremotehub.com.ng/" "https://www.naijaremotehub.com.ng/" "https://naijaremotehub.com.ng/icons/og-image.png" "https://naijaremotehub-6f584.web.app/"; do
+            echo "=================== $URL"
+            for UA in "${UAS[@]}"; do
+              echo "--- UA: ${UA:0:40}"
+              curl -sS -m 25 -o /dev/null -D - -A "$UA" "$URL" 2>&1 \
+                | grep -iE '^(HTTP/|server:|cf-ray:|cf-cache|via:|x-served-by|x-cache|content-type:|location:|content-length:|x-powered|alt-svc)' | tr -d '\r' || true
+            done
+          done
+      - name: Share tags the crawler sees
+        shell: bash
+        run: |
+          curl -sS -m 25 -A "facebookexternalhit/1.1" https://naijaremotehub.com.ng/ -o page.html -w "status %{http_code}, %{size_download} bytes, %{url_effective}\n" || true
+          grep -oiE '<(meta|link)[^>]+(og:|twitter:|canonical|fb:)[^>]*>' page.html | head -30 || true
+      - name: DNS in front of the site
+        shell: bash
+        run: |
+          for H in naijaremotehub.com.ng www.naijaremotehub.com.ng; do echo "== $H"; dig +short A $H; dig +short CNAME $H; done
+          echo "== nameservers"; dig +short NS naijaremotehub.com.ng
