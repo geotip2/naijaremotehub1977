@@ -26,7 +26,7 @@ jobs:
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
             "curl/8"
           )
-          for URL in "https://naijaremotehub.com.ng/" "https://www.naijaremotehub.com.ng/" "https://naijaremotehub.com.ng/icons/og-image.png" "https://naijaremotehub-6f584.web.app/"; do
+          for URL in "https://naijaremotehub.com.ng/" "https://www.naijaremotehub.com.ng/" "https://www.naijaremotehub.com.ng/icons/og-image.png" "https://naijaremotehub-6f584.web.app/"; do
             echo "=================== $URL"
             for UA in "${UAS[@]}"; do
               echo "--- UA: ${UA:0:40}"

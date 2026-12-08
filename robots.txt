@@ -8,4 +8,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://naijaremotehub.com.ng/sitemap.xml
+Sitemap: https://www.naijaremotehub.com.ng/sitemap.xml
